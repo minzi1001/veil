@@ -142,6 +142,36 @@ pub(crate) struct CodeHeaderLayout {
     pub(crate) line_h: f32,
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_code_line_numbers(
+    frame: &mut Frame,
+    engine: &mut LayoutEngine,
+    labels: &mut crate::chrome::LabelCache,
+    layout: &crate::view::BlockLayout,
+    theme: &crate::theme::Theme,
+    scale: f32,
+    content_x: f32,
+    sy: i32,
+    viewport: crate::chrome::Viewport,
+) {
+    let right = content_x + layout.text_inset() - 10.0 * scale;
+    for (number, top, height) in layout.code_line_numbers() {
+        let y = sy as f32 + top;
+        if y + height <= viewport.y || y >= viewport.y + viewport.h {
+            continue;
+        }
+        if let Some(label) = labels.get_or_insert(engine, &number.to_string(), theme.muted, scale) {
+            frame.blit(
+                &label.pixels,
+                label.w,
+                label.h,
+                (right - label.w as f32).round() as i32,
+                (y + (height - label.h as f32) * 0.5).round() as i32,
+            );
+        }
+    }
+}
+
 /// 绘制代码块头部的语言标签与复制按钮（在代码文本之后调用，保证按钮在最上层）。
 /// 独立函数而非 `App` 方法：绘制循环借用了 `self.index.blocks`，按字段借用避开整 self 冲突。
 pub(super) fn paint_code_header(
@@ -290,26 +320,8 @@ impl App {
         let pad_x = crate::tokens::doc::CODE_PAD_X * scale;
         let h = (16.0 * scale).round().max(12.0);
         let w = (40.0 * scale).round().max(28.0);
-        // 锚定代码卡右上角：卡片宽度跟随最长行（与 code_bg 同源光栅宽度）；
-        // 首帧无光栅时回退版心右缘，下一帧即稳定到卡片右缘。
-        let base = self.base_key();
-        let caret = self.effective_caret();
-        let ink_w = self
-            .cache
-            .raster_key(
-                g.id,
-                &g.kind,
-                g.range,
-                base,
-                caret,
-                self.toc_layout_epoch(g),
-            )
-            .and_then(|k| self.cache.raster(g.id, k))
-            .map(|r| r.1 as f32);
-        let right = match ink_w {
-            Some(rw) => self.content_x() + rw.max(w + pad_x),
-            None => self.content_x() + self.content_width() - pad_x,
-        };
+        // 头部始终锚定铺满版心的代码卡右缘，复制按钮命中与绘制共用。
+        let right = self.content_x() + self.content_width() - pad_x;
         Some(CodeHeaderLayout {
             button: Rect {
                 x: right - w,

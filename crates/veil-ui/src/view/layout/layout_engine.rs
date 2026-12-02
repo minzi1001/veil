@@ -289,6 +289,7 @@ impl LayoutEngine {
             layout_text,
             height,
             imgs: Vec::new(),
+            code_gutter: None,
             strikes: Vec::new(),
             decorations_under: Vec::new(),
             decorations_over: Vec::new(),
@@ -470,6 +471,32 @@ impl LayoutEngine {
         // 标题/代码块字号按既有比例从正文字号派生。
         let scale = kind_scale(&kind) * block_scale(kind.clone()) * self.scale;
         let metrics = Metrics::new(self.doc_font_size * scale, self.doc_line_height * scale);
+        let code_lines = if !reveal_all && !plain {
+            let count = body.split('\n').count();
+            match &kind {
+                BlockKind::FencedCode(lang)
+                    if !lang
+                        .as_deref()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("mermaid")) =>
+                {
+                    let first = body.lines().next().unwrap_or("");
+                    let last = body.rsplit('\n').next().unwrap_or("");
+                    let closed = !truncated
+                        && count > 1
+                        && fence_open_char(first).is_some_and(|ch| is_fence_close(last, ch));
+                    Some(1..count.saturating_sub(usize::from(closed)))
+                }
+                BlockKind::IndentedCode => Some(0..count),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let gutter = code_lines.as_ref().map_or(0.0, |lines| {
+            let digits = lines.len().max(1).ilog10() + 1;
+            ((digits as f32 * metrics.font_size * 0.7 + 20.0 * self.scale).ceil())
+                .min((width - 32.0).max(0.0))
+        });
         // 纯文本行视图：统一等宽、常规字形（列对齐稳定），其余路径沿用既有属性。
         let (link_color, doc_font, doc_face, mono_family) = (
             self.link_color,
@@ -846,6 +873,10 @@ impl LayoutEngine {
             spans.push(("", default_attrs.clone())); // 空行也需默认样式
         }
         spans.sort_by_key(|(s, _)| s.as_ptr() as usize);
+        // cosmic-text 忽略末尾换行后的空行；补空格保留空代码行的高度和行号。
+        if code_lines.is_some() && layout_text.ends_with('\n') {
+            spans.push((" ", default_attrs.clone()));
+        }
         buffer.set_rich_text(spans, &default_attrs, Shaping::Advanced, None);
         if plain {
             // 纯文本行视图：不折行（超长行水平溢出由帧裁剪），行高恒等于正文行高。
@@ -855,7 +886,12 @@ impl LayoutEngine {
             // WordOrGlyph：按 UAX #14 断行机会折行（CJK 逐字可断 + 行首/行尾禁则
             // 由 CL/OP 类天然生效），单个超宽词（长 URL 等）回退逐字形断行。
             buffer.set_wrap(Wrap::WordOrGlyph);
-            buffer.set_size(Some(width), None);
+            let right_pad = if code_lines.is_some() {
+                crate::tokens::doc::CODE_PAD_X * self.scale
+            } else {
+                0.0
+            };
+            buffer.set_size(Some((width - gutter - right_pad).max(1.0)), None);
         }
         buffer.shape_until_scroll(&mut self.font_system, false);
         let mut height = buffer
@@ -980,6 +1016,7 @@ impl LayoutEngine {
             line_bases,
             layout_text,
             height,
+            code_gutter: code_lines.map(|lines| (gutter, lines)),
             imgs: placed,
             strikes: style_segments
                 .iter()
@@ -1087,6 +1124,7 @@ impl LayoutEngine {
             line_bases,
             layout_text: text.to_string(),
             height,
+            code_gutter: None,
             imgs: Vec::new(),
             strikes: Vec::new(),
             decorations_under: Vec::new(),
@@ -1125,7 +1163,14 @@ impl LayoutEngine {
     /// 光栅化为 RGBA8（straight alpha，src-over 混合到透明底）。`color` 为默认文字色。
     /// 已知简化：彩色 emoji（swash 预乘输出）按 straight 处理，边缘或有轻微杂边。
     pub fn rasterize(&mut self, layout: &BlockLayout, color: [u8; 3]) -> (Vec<u8>, u32, u32) {
-        self.rasterize_buffer_scripts(&layout.buffer, layout.height, color, &layout.script_ranges)
+        self.rasterize_buffer_scripts_window(
+            &layout.buffer,
+            layout.height,
+            color,
+            &layout.script_ranges,
+            None,
+            layout.text_inset(),
+        )
     }
 
     /// 只光栅化块内行窗口 `[y0, y1)`（物理像素，块内坐标）：缓冲区仍为整块高，
@@ -1144,6 +1189,7 @@ impl LayoutEngine {
             color,
             &layout.script_ranges,
             Some((y0, y1)),
+            layout.text_inset(),
         )
     }
 
@@ -1159,7 +1205,7 @@ impl LayoutEngine {
         color: [u8; 3],
         scripts: &[(usize, usize, f32)],
     ) -> (Vec<u8>, u32, u32) {
-        self.rasterize_buffer_scripts_window(buffer, height, color, scripts, None)
+        self.rasterize_buffer_scripts_window(buffer, height, color, scripts, None, 0.0)
     }
 
     /// `window = Some((y0, y1))`：只写入块内纵坐标落在该区间的字形（物理像素）。
@@ -1170,6 +1216,7 @@ impl LayoutEngine {
         color: [u8; 3],
         scripts: &[(usize, usize, f32)],
         window: Option<(u32, u32)>,
+        inset: f32,
     ) -> (Vec<u8>, u32, u32) {
         let width_opt = buffer.size().0;
         let mut max_w: f32 = 0.0;
@@ -1181,7 +1228,7 @@ impl LayoutEngine {
             }
         }
         let (w, h) = (
-            max_w.ceil().max(1.0) as usize,
+            (max_w + inset).ceil().max(1.0) as usize,
             height.ceil().max(1.0) as usize,
         );
         // 光栅面积安全网：单块上限之下仍可能因版心极窄/行极密而偏大，
@@ -1209,7 +1256,7 @@ impl LayoutEngine {
                         continue;
                     }
                 }
-                let physical = g.physical((shift, baseline), 1.0);
+                let physical = g.physical((shift + inset, baseline), 1.0);
                 let fs = &mut self.font_system;
                 let key_color = Color::rgb(base[0], base[1], base[2]);
                 self.swash

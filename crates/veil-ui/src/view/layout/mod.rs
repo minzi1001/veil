@@ -574,6 +574,8 @@ pub struct BlockLayout {
     /// 排版文本（`\r` 与隐藏标记已剥除）：Reveal 行为的直接观测量。
     layout_text: String,
     pub height: f32,
+    /// 代码行号栏宽度和代码正文的逻辑行范围；不进入文档文本。
+    pub(crate) code_gutter: Option<(f32, std::ops::Range<usize>)>,
     /// 行内公式图的块内位置（切片 8）；shell 按 tex 取位图 blit。
     pub imgs: Vec<PlacedImg>,
     /// 删除线区间（块相对 doc 坐标，含标记；paint 层经 selection_rects 取可视矩形）。
@@ -607,6 +609,30 @@ pub struct BlockLayout {
 }
 
 impl BlockLayout {
+    pub(crate) fn text_inset(&self) -> f32 {
+        self.code_gutter.as_ref().map_or(0.0, |(width, _)| *width)
+    }
+
+    /// 折行只在首个视觉行显示一次源码行号，空代码行仍参与编号。
+    pub(crate) fn code_line_numbers(&self) -> Vec<(usize, f32, f32)> {
+        let Some((_, lines)) = &self.code_gutter else {
+            return Vec::new();
+        };
+        let mut previous = None;
+        self.buffer
+            .layout_runs()
+            .filter_map(|run| {
+                let first = previous != Some(run.line_i);
+                previous = Some(run.line_i);
+                (first && lines.contains(&run.line_i) && run.line_top < self.height).then_some((
+                    run.line_i.saturating_sub(lines.start) + 1,
+                    run.line_top,
+                    run.line_height,
+                ))
+            })
+            .collect()
+    }
+
     pub fn layout_text(&self) -> &str {
         &self.layout_text
     }

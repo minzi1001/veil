@@ -2860,6 +2860,8 @@ mod outline_persistence;
 
 mod settings_controls;
 
+mod code_card;
+
 mod render;
 
 mod tables;

@@ -385,13 +385,30 @@ impl App {
                 } else {
                     rh as f32
                 };
-                frame.fill_rect(
-                    self.content_x() as i32 - pad_x,
-                    sy - pad_y,
-                    rw + 2 * pad_x as u32,
-                    (bg_h + 2.0 * pad_y as f32).max(1.0) as u32,
-                    crate::tokens::palette::code_bg(&theme),
-                );
+                if matches!(kind, BlockKind::FencedCode(_) | BlockKind::IndentedCode) {
+                    let x = self.content_x().round() as i32;
+                    let w = self.content_width().ceil().max(1.0) as u32;
+                    let h = (bg_h + 2.0 * pad_y as f32).ceil().max(1.0) as u32;
+                    frame.fill_rounded_rect(x, sy - pad_y, w, h, 6.0 * scale, theme.chrome_border);
+                    if w > 2 && h > 2 {
+                        frame.fill_rounded_rect(
+                            x + 1,
+                            sy - pad_y + 1,
+                            w - 2,
+                            h - 2,
+                            (6.0 * scale - 1.0).max(0.0),
+                            crate::tokens::palette::code_bg(&theme),
+                        );
+                    }
+                } else {
+                    frame.fill_rect(
+                        self.content_x() as i32 - pad_x,
+                        sy - pad_y,
+                        rw + 2 * pad_x as u32,
+                        (bg_h + 2.0 * pad_y as f32).max(1.0) as u32,
+                        crate::tokens::palette::code_bg(&theme),
+                    );
+                }
             }
             // Callout（N3b）：强调色 10% 浅底色覆盖整块（含引用缩进区），文字仍后绘。
             if let Some(accent) = callout_accent(&kind) {
@@ -529,6 +546,20 @@ impl App {
                 );
             }
             frame.blit(px, *rw, blit_h, self.content_x() as i32, sy);
+            if l.code_gutter.is_some() {
+                let content_x = self.content_x();
+                text::paint_code_line_numbers(
+                    &mut frame,
+                    &mut self.engine,
+                    &mut self.ui_state.chrome.labels,
+                    l,
+                    &theme,
+                    scale,
+                    content_x,
+                    sy,
+                    vp,
+                );
+            }
             // 删除线（P3-4）：叠加在字形之上；cosmic-text 无原生支持，
             // 按可视行矩形在文本中线画横线（粗细随 DPI 缩放）
             for (s, e) in &l.strikes {

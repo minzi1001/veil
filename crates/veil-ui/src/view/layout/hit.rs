@@ -11,7 +11,7 @@ impl LayoutEngine {
 
     /// 像素点 → 块内字节偏移（文档坐标）。y 越界钳到首/末行（hit 内建行为）。
     pub fn hit(&self, layout: &BlockLayout, x: f32, y: f32) -> usize {
-        match layout.buffer.hit(x, y) {
+        match layout.buffer.hit((x - layout.text_inset()).max(0.0), y) {
             Some(c) => layout
                 .map
                 .layout_to_doc(layout.line_bases.get(c.line).copied().unwrap_or(0) + c.index),
@@ -23,7 +23,11 @@ impl LayoutEngine {
     /// 超限降级的块只渲染前缀高度：落点统一钳进可视区，避免光标画到下一块上。
     pub fn caret_xy(&self, layout: &BlockLayout, offset: usize) -> (f32, f32, f32) {
         let (x, y, h) = self.caret_xy_raw(layout, offset);
-        (x, y.min((layout.height - h).max(0.0)), h)
+        (
+            x + layout.text_inset(),
+            y.min((layout.height - h).max(0.0)),
+            h,
+        )
     }
 
     fn caret_xy_raw(&self, layout: &BlockLayout, offset: usize) -> (f32, f32, f32) {
@@ -102,7 +106,7 @@ impl LayoutEngine {
             // cosmic-text 0.19：highlight 返回迭代器，BiDi/样式切换处单 run 可产多段，须收齐
             for (x, w) in run.highlight(Cursor::new(run.line_i, s), Cursor::new(run.line_i, e)) {
                 if w > 0.0 {
-                    rects.push((x, run.line_top, w, run.line_height));
+                    rects.push((x + layout.text_inset(), run.line_top, w, run.line_height));
                 }
             }
         }
