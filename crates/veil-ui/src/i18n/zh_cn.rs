@@ -339,8 +339,8 @@ zh_entries! {
     NoticeImageMissing => "图片文件缺失，已显示替代文本：{}；下一步：右键可重新加载图片或复制图片路径";
     NoticeCodeCopied => "已复制代码块";
     NoticeCodeBlockRequired => "光标不在代码块内";
-    CodeCopyButton => "复制";
-    CodeCopiedButton => "已复制";
+    CodeCopyButton => "copy";
+    CodeCopiedButton => "√";
     FrontMatterCollapsed => "Front Matter";
     NoticeFocusMode => "专注模式：{}";
     NoticeTypewriterMode => "打字机模式：{}";
