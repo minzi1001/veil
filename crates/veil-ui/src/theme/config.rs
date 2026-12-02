@@ -293,6 +293,8 @@ pub struct Config {
     pub tab_width: u8,
     /// 上次退出时的窗口几何；首次运行或配置缺失时为 `None`。
     pub window: Option<WindowGeom>,
+    /// 大纲面板是否打开；启动恢复，切换时保存。
+    pub outline_open: bool,
 }
 
 impl Default for Config {
@@ -313,6 +315,7 @@ impl Default for Config {
             source_plain_lines: true,
             tab_width: DEFAULT_TAB_WIDTH,
             window: None,
+            outline_open: false,
         }
     }
 }
@@ -325,7 +328,7 @@ impl Config {
              export_margin_mm = {}\nexport_page_numbers = {}\nexport_toc = {}\n\
              doc_font_family = \"{}\"\ndoc_font_size = {}\ndoc_line_height = {}\n\
              doc_margin = \"{}\"\ndoc_margin_px = {}\n\
-             allow_remote_images = {}\nsource_plain_lines = {}\ntab_width = {}\n",
+             allow_remote_images = {}\nsource_plain_lines = {}\ntab_width = {}\noutline_open = {}\n",
             t(Key::ConfigHeader),
             self.mode.as_str(),
             self.ui_language.as_str(),
@@ -340,6 +343,7 @@ impl Config {
             self.allow_remote_images,
             self.source_plain_lines,
             self.tab_width,
+            self.outline_open,
         );
         if let Some(face) = &self.doc_font_face {
             text.push_str(&format!("doc_font_face = {}\n", toml_string(face)));
@@ -452,6 +456,7 @@ fn edit_existing_toml(text: &str, cfg: &Config) -> Option<String> {
         "tab_width",
         toml_edit::value(i64::from(cfg.tab_width)),
     );
+    set_item(&mut doc, "outline_open", toml_edit::value(cfg.outline_open));
     // 已固化的旧键：保存时主动剥离，旧配置在下次保存后自动清理。
     doc.remove("image_cache_limit_mb");
     const WINDOW_KEYS: [&str; 4] = ["window_width", "window_height", "window_x", "window_y"];
@@ -716,7 +721,7 @@ mod tests {
         }
     }
 
-    /// 全字段（15 个配置字段 + 4 个窗口键）写盘再读回必须恒等。
+    /// 全字段（含大纲开关与 4 个窗口键）写盘再读回必须恒等。
     /// 这里刻意逐个列出字段而非 `..Default::default()`：新增字段时本测试编译失败，
     /// 强制把新字段纳入 round-trip 门禁。
     #[test]
@@ -742,6 +747,7 @@ mod tests {
                 x: -40,
                 y: 60,
             }),
+            outline_open: true,
         };
         let file = TempConfig::new("all-fields");
         file.write(&cfg.to_toml());

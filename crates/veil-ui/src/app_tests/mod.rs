@@ -2856,6 +2856,8 @@ mod perf_task5;
 
 mod persist;
 
+mod outline_persistence;
+
 mod render;
 
 mod tables;

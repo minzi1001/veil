@@ -439,7 +439,11 @@ impl App {
         app.engine
             .set_doc_margin(app.config.doc_margin, app.config.doc_margin_px);
         app.doc.export_style.font_family = app.engine.doc_face();
+        app.ui_state.outline.open = app.config.outline_open;
         app.refresh_index();
+        if app.ui_state.outline.open {
+            app.refresh_outline();
+        }
         crate::diag::perf_stage("app-index");
         // 真实 `recompute_geometry()` 推迟到首次 render 的 `geometry_stale` 分支。
         // 窗口尚未创建时 cosmic-text 无 viewport，提前重算只会在 cache.layout()

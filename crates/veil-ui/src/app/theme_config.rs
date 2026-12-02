@@ -113,6 +113,7 @@ impl App {
         match part {
             ConfigSave::Theme => merged.mode = self.config.mode,
             ConfigSave::Window => merged.window = self.config.window,
+            ConfigSave::Outline => merged.outline_open = self.config.outline_open,
             ConfigSave::RemoteImages => {
                 merged.allow_remote_images = self.config.allow_remote_images
             }

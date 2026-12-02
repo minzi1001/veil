@@ -3,6 +3,7 @@ use super::*;
 pub(crate) enum ConfigSave {
     Theme,
     Window,
+    Outline,
     RemoteImages,
     /// 完整写入：settings 模态 OK 时，把所有字段一次性写 config.toml。
     All,

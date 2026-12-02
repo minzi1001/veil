@@ -12,6 +12,8 @@ impl App {
     /// 切换大纲面板：版心宽变化等价一次 resize，布局/表格键随宽度量化值失配。
     pub(crate) fn toggle_outline(&mut self) {
         self.ui_state.outline.open = !self.ui_state.outline.open;
+        self.config.outline_open = self.ui_state.outline.open;
+        self.save_config(ConfigSave::Outline);
         self.ui_state.outline.hover = None;
         self.ui_state.outline.scroll = 0.0;
         // 重新打开时强制按光标同步一次（避免沿用上次的「已跟随」位置）

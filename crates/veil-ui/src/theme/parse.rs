@@ -20,7 +20,7 @@ pub struct ConfigParse {
 /// 极简配置解析：识别顶层 `mode`/`export_*`、正文排版键
 /// `doc_font_family`/`doc_font_face`/`doc_font_size`/`doc_line_height`/
 /// `doc_margin`/`doc_margin_px`/`allow_remote_images`/`source_plain_lines`
-/// 与成组的窗口键 `window_width`/`window_height`/`window_x`/`window_y`，其余条目计数忽略。
+/// 与大纲开关 `outline_open`、成组的窗口键 `window_width`/`window_height`/`window_x`/`window_y`，其余条目计数忽略。
 /// 排版数值越界按夹取处理（不计数），类型/字面量非法才计入 ignored；
 /// 字号先夹 10..=32，行高再按「字号..=字号×3」夹取（与键出现顺序无关）。
 /// 窗口键必须四个齐全且宽 ≥480、高 ≥360（均 ≤8192）才产出几何；只出现一部分或值非法时不产出，
@@ -127,6 +127,10 @@ pub fn parse_config(text: &str) -> ConfigParse {
             },
             "source_plain_lines" => match value.as_bool() {
                 Some(v) => out.config.source_plain_lines = v,
+                None => out.ignored += 1,
+            },
+            "outline_open" => match value.as_bool() {
+                Some(v) => out.config.outline_open = v,
                 None => out.ignored += 1,
             },
             // 已移除的旧键（Mermaid 插入策略）：静默忽略，快照动作永远落盘本地资产。
