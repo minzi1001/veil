@@ -1079,7 +1079,7 @@ fn main() {
         Key::SettingsDocLineHeight,
         "Body Line Height (font size–3×)",
     ),
-    (Key::SettingsDocFontFamily, "Body Font Family"),
+    (Key::SettingsDocFontFamily, "Document Font (incl. code)"),
     (Key::SettingsDocMargin, "Body Column"),
     (Key::SettingsMarginCompact, "Compact"),
     (Key::SettingsMarginStandard, "Standard"),

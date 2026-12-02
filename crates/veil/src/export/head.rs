@@ -40,6 +40,11 @@ pub(super) fn head(style: &ExportStyle) -> String {
     let heading = [1u8, 2, 3, 4, 5, 6].map(type_scale::screen_heading_scale);
     let [h1, h2, h3, h4, ..] = heading;
     let body_font = css_font_stack(style.font_family);
+    let code_font = if style.font_family.is_some() {
+        "inherit"
+    } else {
+        "Consolas,Menlo,monospace"
+    };
     // 深色页面须声明 color-scheme：否则浏览器默认的滚动条/表单控件仍是浅色，观感割裂
     let scheme = if style.dark {
         ":root{color-scheme:dark}\n"
@@ -59,7 +64,7 @@ pub(super) fn head(style: &ExportStyle) -> String {
          h4,h5,h6{{font-size:{h4}em}}\n\
          a{{color:{link}}}\n\
          code,pre{{background:{code_bg};border:{hairline}px solid {border};\
-         font-family:Consolas,Menlo,monospace}}\n\
+         font-family:{code_font}}}\n\
          code{{padding:.1em .3em}}\n\
          pre{{padding:.8em;overflow-x:auto}}\n\
          pre code{{padding:0;border:none}}\n\
@@ -107,6 +112,24 @@ mod tests {
     use super::*;
     use crate::export::html_of;
     use veil_core::Session;
+
+    #[test]
+    fn unified_font_export_code_inherits_selected_family() {
+        let selected = head(&ExportStyle {
+            font_family: Some("Maple Mono NF CN"),
+            ..ExportStyle::default()
+        });
+        assert!(selected.contains("font:16px/1.6 'Maple Mono NF CN',system-ui,sans-serif"));
+        assert!(selected.contains("font-family:inherit}"));
+        assert!(!selected.contains("font-family:Consolas"));
+        let default = head(&ExportStyle::default());
+        assert!(default.contains("font-family:Consolas,Menlo,monospace}"));
+        let unsafe_name = head(&ExportStyle {
+            font_family: Some("Bad';}body{display:none"),
+            ..ExportStyle::default()
+        });
+        assert!(!unsafe_name.contains("display:none"));
+    }
     #[test]
     fn document_shell_wraps_body() {
         let s = Session::open("x\n");

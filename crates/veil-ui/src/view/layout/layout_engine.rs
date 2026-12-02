@@ -20,6 +20,7 @@ impl LayoutEngine {
             doc_line_height: BASE_LINE_HEIGHT,
             doc_font: DocFontFamily::System,
             doc_face: None,
+            doc_weights: [Weight::NORMAL, Weight::BOLD],
             doc_margin_px: crate::geometry::MARGIN,
             doc_readable_cols: crate::geometry::readable_cols(DocMargin::Standard),
             plain_lines: false,
@@ -80,6 +81,32 @@ impl LayoutEngine {
         if self.doc_face != face {
             self.doc_face = face.map(|name| &*Box::leak(name.to_string().into_boxed_str()));
         }
+        self.doc_weights = [Weight::NORMAL, Weight::BOLD].map(|wanted| {
+            let Some(family) = doc_family(font, self.doc_face) else {
+                return wanted;
+            };
+            let db = self.font_system.db();
+            let Some(id) = db.query(&fontdb::Query {
+                families: &[family],
+                weight: wanted,
+                ..fontdb::Query::default()
+            }) else {
+                return wanted;
+            };
+            let closest = db.face(id).map_or(wanted, |f| f.weight);
+            // 可变字体保留其 wght 范围内的请求字重，静态字体取同族最接近的字面。
+            let variable = self.font_system.get_font(id, wanted).is_some_and(|f| {
+                f.as_swash().variations().any(|axis| {
+                    axis.tag() == u32::from_be_bytes(*b"wght")
+                        && (axis.min_value()..=axis.max_value()).contains(&(wanted.0 as f32))
+                })
+            });
+            if variable {
+                wanted
+            } else {
+                closest
+            }
+        });
     }
 
     /// 设置屏幕版心边距档位（逻辑像素解析值 + 是否启用可读列宽上限）。
@@ -111,7 +138,7 @@ impl LayoutEngine {
         self.doc_line_height
     }
 
-    /// 源码模式纯文本行视图开关：按行排版时强制等宽族、不折行、统一行高。
+    /// 源码模式纯文本行视图开关：按行排版、不折行、统一行高。
     pub(crate) fn set_plain_lines(&mut self, on: bool) {
         self.plain_lines = on;
     }
@@ -124,6 +151,10 @@ impl LayoutEngine {
     /// 当前显式正文字族名（表格单元格排版与 HTML 导出复用）。
     pub(crate) fn doc_face(&self) -> Option<&'static str> {
         self.doc_face
+    }
+
+    pub(crate) fn doc_weights(&self) -> [Weight; 2] {
+        self.doc_weights
     }
 
     /// 已安装字族（去重排序）+ 是否含中文字形。
@@ -228,7 +259,7 @@ impl LayoutEngine {
             self.doc_font_size * self.scale,
             self.doc_line_height * self.scale,
             doc_family(self.doc_font, self.doc_face),
-            Weight::NORMAL,
+            self.doc_weights[0],
         )
     }
 
@@ -497,22 +528,30 @@ impl LayoutEngine {
             ((digits as f32 * metrics.font_size * 0.7 + 20.0 * self.scale).ceil())
                 .min((width - 32.0).max(0.0))
         });
-        // 纯文本行视图：统一等宽、常规字形（列对齐稳定），其余路径沿用既有属性。
+        // 纯文本行视图保留统一字阶/常规字形，字体同样跟随文档设置。
         let (link_color, doc_font, doc_face, mono_family) = (
             self.link_color,
             self.doc_font,
             self.doc_face,
             self.mono_family,
         );
+        let weights = self.doc_weights;
         let make_attrs = move |kind: BlockKind, st: Style, pt: f32| {
-            if plain {
-                attrs_of_plain(st, link_color, mono_family, pt)
+            let attrs = if plain {
+                attrs_of_plain(
+                    st,
+                    link_color,
+                    doc_family(doc_font, doc_face),
+                    mono_family,
+                    pt,
+                )
             } else {
                 attrs_of(kind, st, link_color, doc_font, doc_face, mono_family, pt)
-            }
+            };
+            with_doc_weight(attrs, weights)
         };
         let default_attrs = make_attrs(kind.clone(), Style::default(), metrics.font_size);
-        // NBSP 占位段：测量字体必须与实际占位 span 一致，尤其 Mermaid 使用等宽族。
+        // NBSP 占位段：测量字体必须与实际占位 span 一致。
         let nbsp_w = if imgs.is_empty() {
             1.0
         } else {
@@ -1085,14 +1124,17 @@ impl LayoutEngine {
         let scale = block_scale(BlockKind::Paragraph) * self.scale;
         let metrics = Metrics::new(self.doc_font_size * scale, self.doc_line_height * scale);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
-        let attrs = attrs_of(
-            BlockKind::Paragraph,
-            Style::default(),
-            self.link_color,
-            self.doc_font,
-            self.doc_face,
-            self.mono_family,
-            metrics.font_size,
+        let attrs = with_doc_weight(
+            attrs_of(
+                BlockKind::Paragraph,
+                Style::default(),
+                self.link_color,
+                self.doc_font,
+                self.doc_face,
+                self.mono_family,
+                metrics.font_size,
+            ),
+            self.doc_weights,
         );
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer.set_wrap(Wrap::WordOrGlyph);

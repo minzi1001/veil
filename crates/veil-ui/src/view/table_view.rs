@@ -90,16 +90,18 @@ impl LayoutEngine {
         link_color: [u8; 3],
         probes: &[usize],
     ) -> (Buffer, f32, f32, Vec<(usize, usize)>, CellDecor) {
+        let weights = self.doc_weights();
+        let doc_weight = |a| crate::view::layout::with_doc_weight(a, weights);
         let attrs = {
             let a = if bold {
                 Attrs::new().weight(Weight::BOLD)
             } else {
                 Attrs::new()
             };
-            match doc_family(self.doc_font(), self.doc_face()) {
+            doc_weight(match doc_family(self.doc_font(), self.doc_face()) {
                 Some(family) => a.family(family),
                 None => a,
-            }
+            })
         };
         let doc_font = self.doc_font();
         let doc_face = self.doc_face();
@@ -110,7 +112,7 @@ impl LayoutEngine {
             || attrs.clone(),
             |mut st| {
                 st.bold |= bold;
-                attrs_of(
+                doc_weight(attrs_of(
                     BlockKind::Table,
                     st,
                     link_color,
@@ -118,7 +120,7 @@ impl LayoutEngine {
                     doc_face,
                     mono_family,
                     metrics.font_size,
-                )
+                ))
             },
         );
         // 折行测量必须与最终 shaping 使用同一套字形属性：混排（粗体/行内代码等）
@@ -140,7 +142,7 @@ impl LayoutEngine {
                         runs.push((
                             s,
                             e,
-                            attrs_of(
+                            doc_weight(attrs_of(
                                 BlockKind::Table,
                                 st,
                                 link_color,
@@ -148,7 +150,7 @@ impl LayoutEngine {
                                 doc_face,
                                 mono_family,
                                 metrics.font_size,
-                            ),
+                            )),
                         ));
                         cursor = e;
                     }
@@ -182,7 +184,7 @@ impl LayoutEngine {
                     bold,
                     ..Default::default()
                 };
-                let default_attrs = attrs_of(
+                let default_attrs = doc_weight(attrs_of(
                     BlockKind::Table,
                     default_style,
                     link_color,
@@ -190,7 +192,7 @@ impl LayoutEngine {
                     doc_face,
                     mono_family,
                     metrics.font_size,
-                );
+                ));
                 let spans = rich_spans(
                     &wrapped.display,
                     &dense,
@@ -200,7 +202,10 @@ impl LayoutEngine {
                     doc_face,
                     mono_family,
                     metrics.font_size,
-                );
+                )
+                .into_iter()
+                .map(|(text, attrs)| (text, doc_weight(attrs)))
+                .collect::<Vec<_>>();
                 if spans.is_empty() {
                     // 映射不可用（切点非字符边界等）→ 降级纯文本
                     buffer.set_text(&wrapped.display, &default_attrs, Shaping::Advanced, None);

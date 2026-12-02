@@ -1255,7 +1255,7 @@ fn codeblock_cjk_glyph_font() {
 }
 
 #[test]
-fn mermaid_attrs_match_fenced_mono_and_preserve_paragraph_doc_font() {
+fn mermaid_and_fenced_attrs_follow_selected_document_font() {
     let attrs_for = |kind| {
         attrs_of(
             kind,
@@ -1270,7 +1270,7 @@ fn mermaid_attrs_match_fenced_mono_and_preserve_paragraph_doc_font() {
     let mermaid = attrs_for(BlockKind::Mermaid);
     let fenced = attrs_for(BlockKind::FencedCode(None));
     assert_eq!(mermaid.family, fenced.family);
-    assert_eq!(mermaid.family, Family::Name("Consolas"));
+    assert_eq!(mermaid.family, Family::Name("SimSun"));
 
     let paragraph = attrs_for(BlockKind::Paragraph);
     assert_eq!(paragraph.family, Family::Name("SimSun"));

@@ -571,7 +571,7 @@ zh_entries! {
     SettingsLangEnUs => "English";
     SettingsDocFontSize => "正文字号（10–32）";
     SettingsDocLineHeight => "正文行高（字号–3×字号）";
-    SettingsDocFontFamily => "正文字体族";
+    SettingsDocFontFamily => "文档字体（含代码）";
     SettingsDocMargin => "版心";
     SettingsMarginCompact => "紧凑";
     SettingsMarginStandard => "标准";

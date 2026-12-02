@@ -2862,6 +2862,8 @@ mod settings_controls;
 
 mod code_card;
 
+mod unified_font;
+
 mod render;
 
 mod tables;

@@ -504,10 +504,10 @@ pub(crate) fn attrs_of(
     } else {
         a
     };
-    // 代码/行内代码恒用等宽族；其余正文/表格文本按配置的字体族（system 不设）。
-    // 显式族名优先：generic Monospace 会先用尽等宽候选，旧 CJK 等宽字体（MS Gothic 等）
-    // 会截走 Han 造成与正文不同族；显式族名下 Han 才走脚本回退（N9）。
-    let a = if st.mono
+    // 用户选择的文档字体优先；未选择时，代码仍沿用探测到的等宽族。
+    let a = if let Some(family) = doc_family(doc_font, doc_face) {
+        a.family(family)
+    } else if st.mono
         || matches!(
             kind,
             BlockKind::FencedCode(_)
@@ -515,13 +515,12 @@ pub(crate) fn attrs_of(
                 | BlockKind::HtmlBlock
                 | BlockKind::FrontMatter(_)
                 | BlockKind::Mermaid
-        ) {
+        )
+    {
         match mono_family {
             Some(name) => a.family(Family::Name(name)),
             None => a.family(Family::Monospace),
         }
-    } else if let Some(family) = doc_family(doc_font, doc_face) {
-        a.family(family)
     } else {
         a
     };
@@ -546,19 +545,21 @@ pub(crate) fn attrs_of(
     a
 }
 
-/// 源码模式纯文本行视图的文本属性：恒等宽、常规字重/字形，忽略块级标题放大与
-/// 加粗/斜体标记，只保留语法高亮色与链接色。用于逐行排版原文时保证列对齐一致。
+pub(crate) fn with_doc_weight(attrs: Attrs<'static>, weights: [Weight; 2]) -> Attrs<'static> {
+    let weight = weights[usize::from(attrs.weight >= Weight::BOLD)];
+    attrs.weight(weight)
+}
+
+/// 源码行视图跟随文档字体（未选择时等宽），保持常规字重/字形和统一字阶。
 pub(crate) fn attrs_of_plain(
     st: Style,
     link_color: [u8; 3],
+    family: Option<Family<'static>>,
     mono_family: Option<&'static str>,
     pt: f32,
 ) -> Attrs<'static> {
     let a = Attrs::new();
-    let a = match mono_family {
-        Some(name) => a.family(Family::Name(name)),
-        None => a.family(Family::Monospace),
-    };
+    let a = a.family(family.unwrap_or_else(|| mono_family.map_or(Family::Monospace, Family::Name)));
     let color = st.color.or_else(|| st.link.then_some(link_color));
     let a = if let Some([r, g, b]) = color {
         a.color(Color::rgb(r, g, b))

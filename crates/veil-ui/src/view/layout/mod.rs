@@ -726,7 +726,7 @@ fn pick_family<'a>(candidates: &'a [&'a str], available: impl Fn(&str) -> bool) 
 /// 正文字体族 → cosmic family：
 /// `doc_face` 有值时优先使用该已安装字族；否则 `system` 不设 family（沿用既有回退链）、
 /// `sans`/`serif` 显式指定中文字族、`mono` 用通用等宽族。
-/// 仅正文/表格文本走这里，UI chrome 不受影响。
+/// 文档文本（含标题、引用、代码与表格）共用；UI chrome 不受影响。
 pub(super) fn doc_family(
     font: DocFontFamily,
     doc_face: Option<&'static str>,
@@ -884,18 +884,20 @@ pub struct LayoutEngine {
     doc_font_size: f32,
     /// 正文行高基准（物理像素，未乘 scale）；配置读入后可覆盖默认值。
     doc_line_height: f32,
-    /// 正文字体族（仅正文/表格文本生效，UI chrome 恒用既有字阶）。
+    /// 文档字体族（含标题、引用与代码，UI chrome 恒用既有字阶）。
     doc_font: DocFontFamily,
     /// 显式正文字族名（`None` = 沿用 `doc_font` 四档预置）。
     ///
     /// 驻留为 `'static`：`cosmic-text` 的 `Attrs` 借用族名，且布局缓存/导出样式
     /// 都要求跨调用存活。设置项变更频率极低（人工操作），每次至多驻留 64 字节。
     doc_face: Option<&'static str>,
+    /// 所选字族的常规/粗体可用字重，缺少字重时留在同族内。
+    doc_weights: [Weight; 2],
     /// 屏幕版心边距（逻辑像素，未乘 scale）：配置档位的运行时解析值。
     doc_margin_px: f32,
     /// 可读列宽上限（全角当量）：`None` = 全宽档（不封顶）。
     doc_readable_cols: Option<f32>,
-    /// 源码模式纯文本行视图：按行排版原文（等宽、不折行、统一行高）。
+    /// 源码模式纯文本行视图：按行排版原文（不折行、统一行高）。
     /// 仅由 `ensure_layouts_range` 在每次排版前按运行时开关设置，不参与缓存键
     /// （合成行块使用独立 id 空间，切换时自然换键）。
     plain_lines: bool,
@@ -959,7 +961,7 @@ use block::{
     block_subs, build_layout_text, collect_node_ranges, container_nested_subs, fence_open_char,
     hard_break_subs, is_fence_close, quote_marker_pos,
 };
-pub(crate) use inline::{attrs_of, attrs_of_plain};
+pub(crate) use inline::{attrs_of, attrs_of_plain, with_doc_weight};
 use inline::{
     collect_br_subs, collect_code_spans, collect_elide, collect_html_img_subs, collect_q_subs,
     deep_active_flat, footnote_def_decor, footnote_ref_subs, with_container_code_spans,
@@ -972,6 +974,9 @@ use linebreak::{build_typo_subs, hang_shift};
 
 #[cfg(test)]
 mod typography_tests;
+
+#[cfg(test)]
+mod unified_font_tests;
 
 #[cfg(test)]
 #[path = "../layout_tests.rs"]
