@@ -1,6 +1,7 @@
 //! 离线 Mermaid 单元测试：渲染冒烟、主题对比度、SVG 结构与 corpus 校验。
 
 mod corpus;
+mod label_alignment;
 mod render;
 mod support;
 mod validation;

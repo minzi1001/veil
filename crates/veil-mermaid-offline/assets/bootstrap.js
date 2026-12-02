@@ -320,6 +320,29 @@
 
     var result;
 
+    // Mermaid Markdown 标签的每行由 tspan 的 y/dy 定位，背景框必须使用同一基线。
+    var rows = tag === 'text' ? this.querySelectorAll('tspan.text-outer-tspan') : [];
+    if (rows.length) {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      var rowX = attrNum(this, 'x'), rowY = attrNum(this, 'y');
+      var length = function (value) {
+        return (parseFloat(value) || 0) * (/em$/.test(value) ? fs : 1);
+      };
+      for (var line = 0; line < rows.length; line++) {
+        var row = rows[line];
+        if (row.hasAttribute('x')) rowX = length(row.getAttribute('x'));
+        if (row.hasAttribute('y')) rowY = length(row.getAttribute('y'));
+        rowX += length(row.getAttribute('dx') || '0');
+        rowY += length(row.getAttribute('dy') || '0');
+        var rowWidth = measure(row.textContent || '', fs, this.getAttribute('font-family'));
+        minX = Math.min(minX, rowX);
+        minY = Math.min(minY, rowY - fs * 0.8);
+        maxX = Math.max(maxX, rowX + rowWidth);
+        maxY = Math.max(maxY, rowY + fs * 0.4);
+      }
+      result = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+    }
+
     if (!isText) {
       // 几何元素：直接用 width/height/圆心等属性。根 svg 的 100% 不是布局尺寸，
       // 因此 svg 本身走下面的子元素合并路径。
