@@ -16,7 +16,7 @@ mod paint;
 
 pub(crate) use input::SettingsState;
 pub(crate) use layout::{buttons, layout, SettingsLayout, BTN_CANCEL, BTN_OK, BTN_RESET_DEFAULTS};
-pub(crate) use model::{font_picker_geom, SettingsForm};
+pub(crate) use model::{choice_picker_geom, font_picker_geom, SettingsForm};
 pub(crate) use paint::paint;
 // 其余类型是表单内部结构（消费方为测试与后续批次），保留内部路径并豁免未用告警。
 #[allow(unused_imports)]
@@ -27,6 +27,9 @@ pub(crate) use model::{
 };
 #[allow(unused_imports)]
 pub(crate) use paint::elide_with_ellipsis;
+
+#[cfg(test)]
+mod settings_controls;
 
 #[cfg(test)]
 mod tests {

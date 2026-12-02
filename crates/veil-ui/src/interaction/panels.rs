@@ -78,6 +78,7 @@ impl App {
         };
         match id {
             BTN_OK => {
+                s.form.commit_number();
                 // 应用表单值到 Config
                 let previous_window = self.config.window;
                 let previous_language = self.config.ui_language;

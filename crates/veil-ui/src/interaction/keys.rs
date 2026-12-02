@@ -38,10 +38,45 @@ impl App {
         // 设置模态优先（优先级高于普通 modal）：打开时它是唯一输入接收者
         if self.ui_state.settings.is_some() {
             let mods = self.input_state.mods;
+            if mods.ctrl && !mods.alt && matches!(key, Key::C | Key::X) {
+                if let Some(edit) = self
+                    .ui_state
+                    .settings
+                    .as_mut()
+                    .and_then(|s| s.form.number_edit.as_mut())
+                {
+                    let selection = edit.selection();
+                    if !selection.is_empty() {
+                        self.ports.clipboard.set(&edit.text[selection]);
+                        if key == Key::X {
+                            edit.replace("", false);
+                        }
+                    }
+                }
+                self.request_redraw();
+                return;
+            }
+            let key = if key == Key::V && mods.ctrl && !mods.alt {
+                let Some(text) = self.ports.clipboard.get().filter(|s| !s.trim().is_empty()) else {
+                    return;
+                };
+                Key::Text(text.trim().to_string())
+            } else {
+                key
+            };
+            // 粘贴复用字段文本输入；其余 Ctrl 组合键仍由控件自行处理。
+            let field_mods = if mods.ctrl && !mods.alt && matches!(key, Key::Text(_)) {
+                Mods {
+                    ctrl: false,
+                    ..mods
+                }
+            } else {
+                mods
+            };
             // 先更新 layout（scale 变化时需要）
             let layout = self.settings_layout();
             let id = if let Some(s) = self.ui_state.settings.as_mut() {
-                let id = s.state.on_key(&key, mods, &mut s.form, &layout);
+                let id = s.state.on_key(&key, field_mods, &mut s.form, &layout);
                 // 低高度滚动：键盘焦点移到视口外时自动滚到可见（DEF-T07-E1-001）
                 s.state.reveal_focused(layout.scroll, layout.shown_rows);
                 id

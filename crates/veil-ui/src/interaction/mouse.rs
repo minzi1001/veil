@@ -467,6 +467,17 @@ impl App {
             self.input_state.mouse.x as f32,
             self.input_state.mouse.y as f32,
         );
+        if self.ui_state.settings.is_some() {
+            let layout = self.settings_layout();
+            if let Some(s) = self.ui_state.settings.as_mut() {
+                if s.state.on_hover((x, y), &layout, &mut s.form) {
+                    self.request_redraw();
+                }
+            }
+            self.set_hover_link(None, x, y);
+            self.apply_pointer();
+            return;
+        }
         if self.ui_state.ctx.open {
             let l = self.ctx_layout();
             let h = ctx_menu::hit(&l, x, y);
@@ -631,7 +642,10 @@ impl App {
     /// 仅在形状变化时写窗口，避免每次鼠标移动都下发。
     pub(crate) fn apply_pointer(&mut self) {
         use winit::window::CursorIcon;
-        let icon = if self.ui_state.modal.is_some() || self.ui_state.image_preview.is_some() {
+        let icon = if self.ui_state.modal.is_some()
+            || self.ui_state.settings.is_some()
+            || self.ui_state.image_preview.is_some()
+        {
             CursorIcon::Default
         } else if self.ui_state.search.hover.is_some()
             || self.ui_state.quick.hover.is_some()

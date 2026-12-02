@@ -2,10 +2,36 @@
 
 use crate::geometry::Rect;
 use crate::input::Key as InputKey;
-use crate::theme::{ThemeMode, UiLanguage};
 
 use super::layout::{SettingsLayout, BUTTON_TAB_ORDER};
-use super::model::{font_picker_geom, FieldKind, FieldValue, SettingsForm, FONT_PICKER_MAX_ROWS};
+use super::model::{
+    choice_picker_geom, font_picker_geom, number_rects, ChoicePicker, FieldKind, FieldValue,
+    NumberEdit, SettingsForm, FONT_PICKER_MAX_ROWS,
+};
+
+impl NumberEdit {
+    pub(crate) fn selection(&self) -> std::ops::Range<usize> {
+        self.cursor.min(self.anchor)..self.cursor.max(self.anchor)
+    }
+
+    pub(crate) fn replace(&mut self, text: &str, integers_only: bool) {
+        if !text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (!integers_only && b == b'.'))
+        {
+            return;
+        }
+        let range = self.selection();
+        let mut next = self.text.clone();
+        next.replace_range(range.clone(), text);
+        if next.len() > 16 || next.bytes().filter(|b| *b == b'.').count() > 1 {
+            return;
+        }
+        self.text = next;
+        self.cursor = range.start + text.len();
+        self.anchor = self.cursor;
+    }
+}
 
 /// 设置模态交互状态：焦点字段（Tab 切）+ 悬停（按钮/控件）+ 清除按钮悬停。
 #[derive(Clone, Copy, Debug)]
@@ -96,7 +122,27 @@ impl SettingsState {
         if self.focused_button.is_some() {
             return;
         }
-        // 字体字段：打开可搜索的候选弹层（←/→ 仍保留为快速微调）。
+        form.commit_number();
+        let Some(field) = form.fields.get(self.focused_field) else {
+            return;
+        };
+        if field.read_only {
+            return;
+        }
+        let choices = field.choices();
+        if !choices.is_empty() {
+            let sel = choices
+                .iter()
+                .position(|value| *value == field.value)
+                .unwrap_or(0);
+            form.choice_picker = Some(ChoicePicker {
+                field: self.focused_field,
+                sel,
+                top: 0,
+            });
+            return;
+        }
+        // 字体字段沿用可搜索的候选弹层。
         if matches!(
             form.fields.get(self.focused_field).map(|f| &f.kind),
             Some(FieldKind::FontFamily)
@@ -104,11 +150,8 @@ impl SettingsState {
             form.open_font_picker();
             return;
         }
-        if matches!(
-            form.fields.get(self.focused_field).map(|f| &f.kind),
-            Some(FieldKind::DocMargin)
-        ) {
-            form.cycle_doc_margin(1);
+        if matches!(form.fields[self.focused_field].kind, FieldKind::Number(_)) {
+            form.begin_number(self.focused_field);
             return;
         }
         let Some(f) = form.fields.get_mut(self.focused_field) else {
@@ -119,31 +162,6 @@ impl SettingsState {
         }
         match (&f.kind, &mut f.value) {
             (FieldKind::Toggle, FieldValue::Toggle(b)) => *b = !*b,
-            (FieldKind::ThemeMode, FieldValue::ThemeMode(m)) => {
-                *m = match *m {
-                    ThemeMode::System => ThemeMode::Light,
-                    ThemeMode::Light => ThemeMode::Dark,
-                    ThemeMode::Dark => ThemeMode::System,
-                };
-            }
-            (FieldKind::UiLanguage, FieldValue::UiLanguage(l)) => {
-                *l = match *l {
-                    UiLanguage::Auto => UiLanguage::ZhCn,
-                    UiLanguage::ZhCn => UiLanguage::EnUs,
-                    UiLanguage::EnUs => UiLanguage::Auto,
-                };
-            }
-            (FieldKind::Number(range), FieldValue::Number(v)) => {
-                let step = range.step;
-                if range.integers_only {
-                    let cur = (*v as i32) as f32;
-                    let next = cur + step;
-                    *v = if next <= range.max { next } else { range.min };
-                } else {
-                    let next = *v + step;
-                    *v = if next <= range.max { next } else { range.min };
-                }
-            }
             _ => {}
         }
     }
@@ -153,6 +171,7 @@ impl SettingsState {
         if self.focused_button.is_some() {
             return;
         }
+        form.commit_number();
         let Some(f) = form.fields.get_mut(self.focused_field) else {
             return;
         };
@@ -163,14 +182,7 @@ impl SettingsState {
             return;
         };
         if let FieldValue::Number(v) = &mut f.value {
-            let raw = if range.integers_only {
-                *v as i32
-            } else {
-                *v as i32
-            };
-            let step = range.step;
-            let nudge = (delta as i32 * step as i32) as f32;
-            *v = (*v + nudge).clamp(range.min, range.max);
+            *v = (*v + delta * range.step).clamp(range.min, range.max);
             if range.integers_only {
                 *v = *v as i32 as f32;
             }
@@ -179,8 +191,33 @@ impl SettingsState {
                 let n = *v as u8;
                 *v = if n == 2 || n == 4 { n as f32 } else { 4.0 };
             }
-            _ = raw;
         }
+        form.sync_line_height();
+    }
+
+    /// 候选项悬停只更新高亮，不提交值。
+    pub(crate) fn on_hover(
+        &mut self,
+        mouse: (f32, f32),
+        layout: &SettingsLayout,
+        form: &mut SettingsForm,
+    ) -> bool {
+        let g = choice_picker_geom(layout, form).or_else(|| font_picker_geom(layout, form));
+        let Some(g) = g.filter(|g| hit(mouse, &g.rect)) else {
+            return false;
+        };
+        let row = ((mouse.1 - g.rect.y) / g.row_h).floor() as usize;
+        let (top, sel) = if let Some(picker) = form.choice_picker.as_mut() {
+            (picker.top, &mut picker.sel)
+        } else if let Some(picker) = form.font_picker.as_mut().filter(|p| !p.hits.is_empty()) {
+            (picker.top, &mut picker.sel)
+        } else {
+            return false;
+        };
+        let next = top + row.min(g.rows - 1);
+        let changed = *sel != next;
+        *sel = next;
+        changed
     }
 
     /// 点击处理：返回被激活的按钮 id，或 None（切换了字段但没点击按钮）。
@@ -190,6 +227,20 @@ impl SettingsState {
         layout: &SettingsLayout,
         form: &mut SettingsForm,
     ) -> Option<u16> {
+        if form.choice_picker.is_some() {
+            if let Some(g) = choice_picker_geom(layout, form) {
+                if hit(mouse, &g.rect) {
+                    let row = ((mouse.1 - g.rect.y) / g.row_h).floor() as usize;
+                    if let Some(picker) = form.choice_picker.as_mut() {
+                        picker.sel = picker.top + row.min(g.rows - 1);
+                    }
+                    form.apply_choice();
+                    return None;
+                }
+            }
+            form.choice_picker = None;
+            return None;
+        }
         // 字体弹层优先：点候选即选中关闭；点其它位置则先关闭弹层再按常规路由。
         if form.font_picker.is_some() {
             if let Some(g) = font_picker_geom(layout, form) {
@@ -203,6 +254,7 @@ impl SettingsState {
             }
             form.close_font_picker();
         }
+        form.commit_number();
         // 先检按钮
         for (i, r) in layout.buttons.iter().enumerate() {
             if hit(mouse, r) {
@@ -225,15 +277,26 @@ impl SettingsState {
         // 检字段矩形（切换焦点 + 触发值变更）
         for (i, r) in layout.fields.iter().enumerate() {
             if hit(mouse, &r.control) || hit(mouse, &r.label) {
-                if form.fields.get(i).map_or(true, |f| f.read_only) {
-                    // 只读字段：只切焦点不改变值
-                    if !form.fields[i].read_only {
-                        // 不应到达这里，但防御性处理
-                    }
-                } else {
+                if !form.fields.get(i).map_or(true, |f| f.read_only) {
                     self.focused_field = i;
                     self.focused_button = None;
-                    self.toggle_field(form);
+                    let number = matches!(form.fields[i].kind, FieldKind::Number(_))
+                        && form.fields[i].choices().is_empty();
+                    if number {
+                        let [_, minus, plus] = number_rects(r.control);
+                        if hit(mouse, &minus) {
+                            self.adjust_number(form, -1.0);
+                        }
+                        if hit(mouse, &plus) {
+                            self.adjust_number(form, 1.0);
+                        }
+                        form.begin_number(i);
+                    } else if hit(mouse, &r.control) {
+                        self.toggle_field(form);
+                        if let Some(g) = choice_picker_geom(layout, form) {
+                            form.move_choice(0, g.rows);
+                        }
+                    }
                 }
                 return None;
             }
@@ -241,8 +304,7 @@ impl SettingsState {
         None
     }
 
-    /// 键盘处理：返回被激活的按钮 id（Enter/Escape 立即返回按钮 id），
-    /// 或 None（只是导航/值变更）。
+    /// 键盘处理：弹层和数字编辑优先；激活表单按钮时返回按钮 id。
     pub(crate) fn on_key(
         &mut self,
         key: &InputKey,
@@ -251,6 +313,24 @@ impl SettingsState {
         layout: &SettingsLayout,
     ) -> Option<u16> {
         let shift = mods.shift;
+        if form.choice_picker.is_some() {
+            let rows = choice_picker_geom(layout, form).map_or(1, |g| g.rows);
+            match key {
+                InputKey::Escape => form.choice_picker = None,
+                InputKey::Up => form.move_choice(-1, rows),
+                InputKey::Down => form.move_choice(1, rows),
+                InputKey::Home => form.move_choice(-100, rows),
+                InputKey::End => form.move_choice(100, rows),
+                InputKey::Enter => form.apply_choice(),
+                InputKey::Text(t) if t == " " => form.apply_choice(),
+                InputKey::Tab => {
+                    form.choice_picker = None;
+                    self.tab(form, shift);
+                }
+                _ => {}
+            }
+            return None;
+        }
         // 字体弹层打开时独占键盘：输入即筛选，↑↓ 选择，Enter 确认，Esc 取消。
         if form.font_picker.is_some() {
             match key {
@@ -266,7 +346,83 @@ impl SettingsState {
             }
             return None;
         }
-        match key {
+        if self.focused_button.is_none()
+            && form.number_edit.is_none()
+            && matches!(
+                key,
+                InputKey::Text(_)
+                    | InputKey::Backspace
+                    | InputKey::Delete
+                    | InputKey::Left
+                    | InputKey::Right
+                    | InputKey::Home
+                    | InputKey::End
+                    | InputKey::A
+            )
+        {
+            form.begin_number(self.focused_field);
+        }
+        if form.number_edit.is_some() {
+            match key {
+                InputKey::Tab => form.commit_number(),
+                InputKey::Enter => {
+                    form.commit_number();
+                    return None;
+                }
+                InputKey::Escape => {
+                    form.number_edit = None;
+                    return None;
+                }
+                InputKey::Up | InputKey::Down => {
+                    self.adjust_number(form, if *key == InputKey::Up { 1.0 } else { -1.0 });
+                    form.begin_number(self.focused_field);
+                    return None;
+                }
+                _ => {
+                    let edit = form.number_edit.as_mut().unwrap();
+                    let integers_only = matches!(form.fields[edit.field].kind, FieldKind::Number(range) if range.integers_only);
+                    match key {
+                        InputKey::A if mods.ctrl && !mods.alt => {
+                            edit.anchor = 0;
+                            edit.cursor = edit.text.len();
+                        }
+                        InputKey::Left | InputKey::Right | InputKey::Home | InputKey::End => {
+                            edit.cursor = match key {
+                                InputKey::Home => 0,
+                                InputKey::End => edit.text.len(),
+                                InputKey::Left if !shift && edit.cursor != edit.anchor => {
+                                    edit.selection().start
+                                }
+                                InputKey::Right if !shift && edit.cursor != edit.anchor => {
+                                    edit.selection().end
+                                }
+                                InputKey::Left => edit.cursor.saturating_sub(1),
+                                _ => (edit.cursor + 1).min(edit.text.len()),
+                            };
+                            if !shift {
+                                edit.anchor = edit.cursor;
+                            }
+                        }
+                        InputKey::Backspace | InputKey::Delete => {
+                            if edit.cursor == edit.anchor {
+                                if *key == InputKey::Backspace {
+                                    edit.anchor = edit.cursor.saturating_sub(1);
+                                } else {
+                                    edit.anchor = (edit.cursor + 1).min(edit.text.len());
+                                }
+                            }
+                            edit.replace("", integers_only);
+                        }
+                        InputKey::Text(t) if !mods.ctrl || mods.alt => {
+                            edit.replace(t, integers_only)
+                        }
+                        _ => {}
+                    }
+                    return None;
+                }
+            }
+        }
+        let result = match key {
             InputKey::Escape => {
                 // 返回最后一个按钮 id（通常是 Cancel）
                 layout.button_ids.last().copied()
@@ -284,14 +440,17 @@ impl SettingsState {
             }
             InputKey::Tab => {
                 self.tab(form, shift);
+                if self.focused_button.is_none() {
+                    form.begin_number(self.focused_field);
+                }
                 None
             }
             InputKey::Up => {
-                self.adjust_number(form, -1.0);
+                self.adjust_number(form, 1.0);
                 None
             }
             InputKey::Down => {
-                self.adjust_number(form, 1.0);
+                self.adjust_number(form, -1.0);
                 None
             }
             InputKey::Left
@@ -339,7 +498,11 @@ impl SettingsState {
                 }
             }
             _ => None,
+        };
+        if let Some(g) = choice_picker_geom(layout, form) {
+            form.move_choice(0, g.rows);
         }
+        result
     }
 }
 

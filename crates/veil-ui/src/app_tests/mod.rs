@@ -2858,6 +2858,8 @@ mod persist;
 
 mod outline_persistence;
 
+mod settings_controls;
+
 mod render;
 
 mod tables;

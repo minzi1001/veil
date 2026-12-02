@@ -9,15 +9,15 @@ use super::layout::SettingsLayout;
 /// 字段种类：决定渲染和键盘/鼠标交互。
 #[derive(Clone, Debug)]
 pub(crate) enum FieldKind {
-    /// 主题模式：三选一 radio（跟随系统/浅色/深色）。
+    /// 主题模式下拉（跟随系统/浅色/深色）。
     ThemeMode,
     /// 界面语言：三选一（自动/中文/English），改动重启后生效。
     UiLanguage,
     /// 数字输入（字号 10..=32 / 页边距 5..=50 / tab 宽 2/4）。
     Number(NumberRange),
-    /// 开关：布尔 toggle。
+    /// 开关：布尔复选框。
     Toggle,
-    /// 字体族下拉：四档预置 + 任意已安装字族（逐个切换）。
+    /// 字体族下拉：四档预置 + 可搜索的已安装字族。
     FontFamily,
     /// 版心：五选一（紧凑/标准/宽松/全宽/自定义）。
     DocMargin,
@@ -35,7 +35,7 @@ pub(crate) struct NumberRange {
     pub integers_only: bool,
 }
 
-/// 单个表单字段：规格 + 当前值 + 可选的临时值（数字输入框的打字缓冲）。
+/// 单个表单字段：规格和当前值；临时编辑状态存放在表单上。
 #[derive(Clone, Debug)]
 pub(crate) struct SettingsField {
     pub(crate) label: Key,
@@ -46,7 +46,7 @@ pub(crate) struct SettingsField {
     pub(crate) read_only: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum FieldValue {
     ThemeMode(ThemeMode),
     UiLanguage(UiLanguage),
@@ -90,6 +90,102 @@ pub(crate) struct SettingsForm {
     /// 字体选择弹层（None = 未打开）。放在表单上而非 `SettingsState`：
     /// 后者是 Copy 的轻量状态，不宜持堆分配的查询串与候选表。
     pub(crate) font_picker: Option<FontPicker>,
+    pub(crate) choice_picker: Option<ChoicePicker>,
+    pub(crate) number_edit: Option<NumberEdit>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ChoicePicker {
+    pub(crate) field: usize,
+    pub(crate) sel: usize,
+    pub(crate) top: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct NumberEdit {
+    pub(crate) field: usize,
+    pub(crate) text: String,
+    pub(crate) cursor: usize,
+    pub(crate) anchor: usize,
+}
+
+impl SettingsField {
+    pub(crate) fn choices(&self) -> Vec<FieldValue> {
+        match self.kind {
+            FieldKind::ThemeMode => [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark]
+                .into_iter()
+                .map(FieldValue::ThemeMode)
+                .collect(),
+            FieldKind::UiLanguage => [UiLanguage::Auto, UiLanguage::ZhCn, UiLanguage::EnUs]
+                .into_iter()
+                .map(FieldValue::UiLanguage)
+                .collect(),
+            FieldKind::DocMargin => [
+                DocMargin::Compact,
+                DocMargin::Standard,
+                DocMargin::Relaxed,
+                DocMargin::Full,
+                DocMargin::Custom,
+            ]
+            .into_iter()
+            .map(FieldValue::DocMargin)
+            .collect(),
+            FieldKind::Number(_) if self.label == Key::SettingsTabWidth => {
+                vec![FieldValue::Number(2.0), FieldValue::Number(4.0)]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// 数字框右侧两个独立按钮；绘制和点击使用同一组矩形。
+pub(crate) fn number_rects(control: Rect) -> [Rect; 3] {
+    let w = control.h.min(control.w / 3.0);
+    [
+        Rect {
+            w: (control.w - 2.0 * w).max(0.0),
+            ..control
+        },
+        Rect {
+            x: control.x + control.w - 2.0 * w,
+            w,
+            ..control
+        },
+        Rect {
+            x: control.x + control.w - w,
+            w,
+            ..control
+        },
+    ]
+}
+
+pub(crate) fn choice_picker_geom(
+    layout: &SettingsLayout,
+    form: &SettingsForm,
+) -> Option<FontPickerGeom> {
+    let picker = form.choice_picker.as_ref()?;
+    let c = layout.fields.get(picker.field)?.control;
+    if c.w <= 0.0 || c.h <= 0.0 {
+        return None;
+    }
+    let count = form.fields.get(picker.field)?.choices().len();
+    let below = (layout.card.y + layout.card.h - c.y - c.h - 4.0).max(0.0);
+    let above = (c.y - layout.card.y - 4.0).max(0.0);
+    let down = below >= count as f32 * c.h || below >= above;
+    let rows = (((if down { below } else { above }) / c.h).floor() as usize).min(count);
+    if rows == 0 {
+        return None;
+    }
+    let h = rows as f32 * c.h;
+    Some(FontPickerGeom {
+        rect: Rect {
+            y: if down { c.y + c.h + 2.0 } else { c.y - h - 2.0 },
+            h,
+            ..c
+        },
+        row_h: c.h,
+        rows,
+    })
 }
 
 /// 字体选择弹层：查询串 + 过滤后的候选下标（指向 `font_options`）+ 选中/滚动位置。
@@ -217,8 +313,8 @@ impl SettingsForm {
             SettingsField {
                 label: Key::SettingsDocLineHeight,
                 kind: FieldKind::Number(NumberRange {
-                    min: 10.0,
-                    max: 96.0,
+                    min: cfg.doc_font_size,
+                    max: cfg.doc_font_size * 3.0,
                     step: 1.0,
                     integers_only: true,
                 }),
@@ -305,6 +401,89 @@ impl SettingsForm {
             fields,
             font_options,
             font_picker: None,
+            choice_picker: None,
+            number_edit: None,
+        }
+    }
+
+    pub(crate) fn begin_number(&mut self, field: usize) {
+        let Some(f) = self.fields.get(field) else {
+            return;
+        };
+        if f.read_only || !matches!(f.kind, FieldKind::Number(_)) || !f.choices().is_empty() {
+            return;
+        }
+        let FieldValue::Number(value) = f.value else {
+            return;
+        };
+        let text = value.to_string();
+        self.number_edit = Some(NumberEdit {
+            field,
+            cursor: text.len(),
+            anchor: 0,
+            text,
+        });
+    }
+
+    /// 输入期间允许空串；离开时非法文本回到旧值，合法数值按原有范围钳位。
+    pub(crate) fn commit_number(&mut self) {
+        let Some(edit) = self.number_edit.take() else {
+            return;
+        };
+        if let (Some(f), Ok(value)) = (self.fields.get_mut(edit.field), edit.text.parse::<f32>()) {
+            if let FieldKind::Number(range) = f.kind {
+                if value.is_finite() {
+                    let value = value.clamp(range.min, range.max);
+                    f.value = FieldValue::Number(if range.integers_only {
+                        value.trunc()
+                    } else {
+                        value
+                    });
+                }
+            }
+        }
+        self.sync_line_height();
+    }
+
+    pub(crate) fn sync_line_height(&mut self) {
+        let size = self.fields.iter().find_map(|f| match f.value {
+            FieldValue::Number(v) if f.label == Key::SettingsDocFontSize => Some(v),
+            _ => None,
+        });
+        if let Some(size) = size {
+            if let Some(f) = self
+                .fields
+                .iter_mut()
+                .find(|f| f.label == Key::SettingsDocLineHeight)
+            {
+                if let (FieldKind::Number(range), FieldValue::Number(value)) =
+                    (&mut f.kind, &mut f.value)
+                {
+                    range.min = size;
+                    range.max = size * 3.0;
+                    *value = value.clamp(range.min, range.max);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn move_choice(&mut self, delta: i32, rows: usize) {
+        let Some(picker) = self.choice_picker.as_mut() else {
+            return;
+        };
+        let count = self.fields[picker.field].choices().len();
+        picker.sel = (picker.sel as i32 + delta).clamp(0, count.saturating_sub(1) as i32) as usize;
+        picker.top = picker
+            .top
+            .min(picker.sel)
+            .max(picker.sel.saturating_sub(rows.saturating_sub(1)));
+    }
+
+    pub(crate) fn apply_choice(&mut self) {
+        if let Some(picker) = self.choice_picker.take() {
+            if let Some(value) = self.fields[picker.field].choices().get(picker.sel).cloned() {
+                self.fields[picker.field].value = value;
+            }
         }
     }
 
@@ -479,6 +658,7 @@ impl SettingsForm {
     }
 
     /// 版心档位循环（紧凑 → 标准 → 宽松 → 全宽 → 自定义，越界循环）。
+    #[cfg(test)]
     pub(crate) fn cycle_doc_margin(&mut self, delta: i32) {
         const ORDER: [DocMargin; 5] = [
             DocMargin::Compact,

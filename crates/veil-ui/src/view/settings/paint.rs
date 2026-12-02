@@ -9,7 +9,10 @@ use crate::view::Frame;
 
 use super::input::SettingsState;
 use super::layout::{FieldRects, SettingsLayout};
-use super::model::{font_picker_geom, FieldKind, FieldValue, SettingsField, SettingsForm};
+use super::model::{
+    choice_picker_geom, font_picker_geom, number_rects, FieldKind, FieldValue, NumberEdit,
+    SettingsField, SettingsForm,
+};
 
 /// 绘制设置模态：遮罩 → 卡片 → 标题 → 字段 → 按钮。
 #[allow(clippy::too_many_arguments)]
@@ -63,9 +66,9 @@ pub(crate) fn paint(
             None
         };
         paint_field_label(frame, text, f, fr, theme);
-        paint_field_control(frame, text, f, fr, theme, scale, is_focused, query);
+        let edit = form.number_edit.as_ref().filter(|edit| edit.field == i);
+        paint_field_control(frame, text, f, fr, theme, scale, is_focused, query, edit);
     }
-    paint_font_picker(frame, text, form, layout, theme, scale);
 
     // 字族缺中文提示：不阻塞选择，仅说明正文会回退到系统字体。
     if let Some(r) = layout.font_hint {
@@ -117,6 +120,7 @@ pub(crate) fn paint(
 
     // 按钮
     paint_buttons(frame, scale, theme, buttons, state, layout, text);
+    paint_picker(frame, text, form, layout, theme, scale);
 }
 
 fn paint_field_label(
@@ -148,6 +152,7 @@ fn paint_field_control(
     scale: f32,
     is_focused: bool,
     font_query: Option<&str>,
+    number_edit: Option<&NumberEdit>,
 ) {
     let c = fr.control;
     let cr = surface::corner_radius(scale);
@@ -186,17 +191,90 @@ fn paint_field_control(
     }
 
     // 控件值文本（在焦点环上层，始终可见）
-    let inner_x = c.x + 6.0 * scale;
+    let choices = f.choices();
+    let number = matches!(f.kind, FieldKind::Number(_)) && choices.is_empty();
+    let mut value_rect = c;
+    if number {
+        let [entry, minus, plus] = number_rects(c);
+        value_rect = entry;
+        for (rect, label) in [(minus, "−"), (plus, "+")] {
+            paint_buttonish(frame, text, label, theme, &rect, scale, false);
+        }
+    } else if !choices.is_empty() || matches!(f.kind, FieldKind::FontFamily) {
+        value_rect.w = (c.w - c.h).max(0.0);
+        draw_btn_text(
+            frame,
+            text,
+            "▾",
+            theme.text,
+            Rect {
+                x: c.x + c.w - c.h,
+                w: c.h,
+                ..c
+            },
+            typography::UI_LINE_HEIGHT * scale,
+        );
+    } else if let FieldValue::Toggle(on) = f.value {
+        value_rect.w = (c.w - c.h).max(0.0);
+        let size = (c.h * 0.55).max(1.0);
+        let check = Rect {
+            x: c.x + c.w - c.h * 0.8,
+            y: c.y + (c.h - size) / 2.0,
+            w: size,
+            h: size,
+        };
+        stroke_frame(
+            frame,
+            check,
+            2.0 * scale,
+            theme.accent,
+            palette::surface_popup(theme),
+        );
+        if on {
+            draw_btn_text(
+                frame,
+                text,
+                "✓",
+                theme.accent,
+                check,
+                typography::UI_LINE_HEIGHT * scale,
+            );
+        }
+    }
+    let inner_x = value_rect.x + 6.0 * scale;
     let inner_y = c.y + (c.h - typography::UI_LINE_HEIGHT * scale) * 0.5;
-    let value_text = match font_query {
-        Some("") => t(Key::SettingsFontSearch).to_string(),
-        Some(q) => q.to_string(),
-        None => field_value_display(f),
+    let value_text = match (number_edit, font_query) {
+        (Some(edit), _) => edit.text.clone(),
+        (_, Some("")) => t(Key::SettingsFontSearch).to_string(),
+        (_, Some(q)) => q.to_string(),
+        _ => field_value_display(f),
     };
     // 字族名可达 64 字节，按控件可用宽度截断，避免压到卡片边缘。
-    let fitted = elide_with_ellipsis(&value_text, (c.w - 12.0 * scale).max(0.0), |s| {
-        text.width(s)
-    });
+    let available = (value_rect.w - 12.0 * scale).max(0.0);
+    let fitted = elide_with_ellipsis(&value_text, available, |s| text.width(s));
+
+    if let Some(edit) = number_edit {
+        let selection = edit.selection();
+        let left = text.width(&edit.text[..selection.start]).min(available);
+        let right = text.width(&edit.text[..selection.end]).min(available);
+        frame.fill_rect(
+            (inner_x + left) as i32,
+            inner_y as i32,
+            (right - left).ceil() as u32,
+            (typography::UI_LINE_HEIGHT * scale).ceil() as u32,
+            theme.sel,
+        );
+        if selection.is_empty() {
+            let x = inner_x + text.width(&edit.text[..edit.cursor]).min(available);
+            frame.fill_rect(
+                x as i32,
+                inner_y as i32,
+                scale.ceil() as u32,
+                (typography::UI_LINE_HEIGHT * scale).ceil() as u32,
+                [theme.text[0], theme.text[1], theme.text[2], 255],
+            );
+        }
+    }
 
     text.draw(
         frame,
@@ -207,8 +285,8 @@ fn paint_field_control(
     );
 }
 
-/// 字体候选弹层：选中行用 hover 底，其余行 muted；无匹配时给一行提示。
-fn paint_font_picker(
+/// 选项/字体候选弹层复用绘制：高亮当前行，字体无匹配时给一行提示。
+fn paint_picker(
     frame: &mut Frame,
     text: &mut dyn Text,
     form: &SettingsForm,
@@ -216,10 +294,34 @@ fn paint_font_picker(
     theme: &crate::theme::Theme,
     scale: f32,
 ) {
-    let Some(g) = font_picker_geom(layout, form) else {
-        return;
-    };
-    let Some(picker) = form.font_picker.as_ref() else {
+    let (g, labels, top, sel) = if let Some(picker) = &form.font_picker {
+        let Some(g) = font_picker_geom(layout, form) else {
+            return;
+        };
+        let labels: Vec<String> = picker
+            .hits
+            .iter()
+            .skip(picker.top)
+            .take(g.rows)
+            .map(|&i| form.font_options[i].display())
+            .collect();
+        (g, labels, 0, picker.sel.saturating_sub(picker.top))
+    } else if let Some(picker) = &form.choice_picker {
+        let Some(g) = choice_picker_geom(layout, form) else {
+            return;
+        };
+        let field = &form.fields[picker.field];
+        let labels = field
+            .choices()
+            .into_iter()
+            .map(|value| {
+                let mut option = field.clone();
+                option.value = value;
+                field_value_display(&option)
+            })
+            .collect();
+        (g, labels, picker.top, picker.sel)
+    } else {
         return;
     };
     let cr = surface::corner_radius(scale);
@@ -237,7 +339,7 @@ fn paint_font_picker(
     let line_h = typography::UI_LINE_HEIGHT * scale;
     let pad_x = 6.0 * scale;
     let x = (g.rect.x + pad_x) as i32;
-    if picker.hits.is_empty() {
+    if labels.is_empty() {
         let ty = g.rect.y + (g.row_h - line_h) * 0.5;
         text.draw(
             frame,
@@ -249,11 +351,11 @@ fn paint_font_picker(
         return;
     }
     for row in 0..g.rows {
-        let Some(&opt) = picker.hits.get(picker.top + row) else {
+        let Some(label) = labels.get(top + row) else {
             break;
         };
         let row_y = g.rect.y + row as f32 * g.row_h;
-        let selected = picker.top + row == picker.sel;
+        let selected = top + row == sel;
         if selected {
             frame.fill_rect(
                 g.rect.x.round() as i32,
@@ -263,10 +365,8 @@ fn paint_font_picker(
                 theme.hover,
             );
         }
-        let label = form.font_options[opt].display();
-        let fitted = elide_with_ellipsis(&label, (g.rect.w - 12.0 * scale).max(0.0), |s| {
-            text.width(s)
-        });
+        let fitted =
+            elide_with_ellipsis(label, (g.rect.w - 12.0 * scale).max(0.0), |s| text.width(s));
         let ty = row_y + (g.row_h - line_h) * 0.5;
         text.draw(
             frame,
@@ -295,7 +395,7 @@ pub(super) fn field_value_display(f: &SettingsField) -> String {
                 if range.integers_only {
                     format!("{}", *v as i32)
                 } else {
-                    format!("{:.1}", v)
+                    v.to_string()
                 }
             } else {
                 format!("{}", v)
