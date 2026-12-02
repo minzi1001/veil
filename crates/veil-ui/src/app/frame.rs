@@ -53,6 +53,18 @@ impl App {
         chrome::viewport(w, h, self.input_state.scale)
     }
 
+    pub(crate) fn on_dpi_changed(&mut self, dpi: f32) {
+        self.input_state.set_dpi(dpi);
+        crate::diag::set_dpi_scale(self.input_state.scale);
+        self.ui_state.chrome.clear_label_cache();
+        self.refresh_index();
+        self.ensure_layouts_visible();
+        self.ensure_math_visible();
+        self.ensure_tables_visible();
+        self.recompute_geometry();
+        self.set_ime_area();
+    }
+
     /// 当前窗口的逻辑尺寸（物理尺寸 / 缩放因子）。无窗口、物理尺寸为 0（最小化）
     /// 或缩放因子非法时返回 None——此时尺寸不可作为可持久化的几何。
     fn logical_window_size_of(&self) -> Option<(u32, u32)> {
@@ -452,20 +464,9 @@ impl App {
                     .is_some_and(|w| w.is_minimized() == Some(true));
                 self.on_window_moved(pos.x, pos.y, minimized);
             }
-            WindowEvent::ScaleFactorChanged { .. } => {
-                if let Some(w) = &self.window_state.window {
-                    self.input_state.set_dpi(w.scale_factor() as f32);
-                }
-                crate::diag::set_dpi_scale(self.input_state.scale);
-                // DPI 变化：键中的 scale 量化值变化使全部按 scale 生成的缓存失配；
-                // chrome 标签按旧 scale 光栅化，仍需显式作废
-                self.ui_state.chrome.clear_label_cache();
-                // scale 变了，几何累计均按新 scale：索引重建、可见块按新 DPI 重排
-                self.refresh_index();
-                self.ensure_layouts_visible();
-                self.ensure_math_visible();
-                self.ensure_tables_visible();
-                self.recompute_geometry();
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                // 直接使用事件给出的新 DPI；字体按新物理尺寸重排，标签缓存一并作废。
+                self.on_dpi_changed(scale_factor as f32);
                 if self.window_state.startup.is_some() {
                     // 启动期间 DPI 变化同样按新客户区重做首帧
                     self.try_show_first_frame();

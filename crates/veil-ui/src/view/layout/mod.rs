@@ -979,6 +979,9 @@ mod typography_tests;
 mod unified_font_tests;
 
 #[cfg(test)]
+mod hidpi_tests;
+
+#[cfg(test)]
 #[path = "../layout_tests.rs"]
 mod tests;
 

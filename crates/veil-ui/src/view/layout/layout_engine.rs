@@ -1308,17 +1308,31 @@ impl LayoutEngine {
                             return;
                         }
                         let i = (y as usize * w + x as usize) * 4;
-                        let a = c.a() as u32;
-                        let ia = 255 - a;
-                        px[i] = ((c.r() as u32 * a + px[i] as u32 * ia) / 255) as u8;
-                        px[i + 1] = ((c.g() as u32 * a + px[i + 1] as u32 * ia) / 255) as u8;
-                        px[i + 2] = ((c.b() as u32 * a + px[i + 2] as u32 * ia) / 255) as u8;
-                        px[i + 3] = (a + px[i + 3] as u32 * ia / 255) as u8;
+                        composite_glyph(&mut px[i..i + 4], c);
                     });
             }
         }
         (px, w as u32, h as u32)
     }
+}
+
+/// 缓存保持 straight alpha；否则 Frame::blit 会把字形边缘覆盖率再乘一次。
+pub(super) fn composite_glyph(dst: &mut [u8], src: Color) {
+    let a = u32::from(src.a());
+    if a == 0 {
+        return;
+    }
+    if dst[3] == 0 || a == 255 {
+        dst.copy_from_slice(&[src.r(), src.g(), src.b(), src.a()]);
+        return;
+    }
+    let remaining = u32::from(dst[3]) * (255 - a);
+    let alpha = a * 255 + remaining;
+    for (ch, value) in [src.r(), src.g(), src.b()].into_iter().enumerate() {
+        dst[ch] = ((u32::from(value) * a * 255 + u32::from(dst[ch]) * remaining + alpha / 2)
+            / alpha) as u8;
+    }
+    dst[3] = ((alpha + 127) / 255) as u8;
 }
 
 /// 字体文件（含 TTC 子面）的 cmap 是否把 `ch` 映射到非 0 字形。

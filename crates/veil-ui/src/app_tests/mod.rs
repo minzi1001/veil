@@ -2864,6 +2864,8 @@ mod code_card;
 
 mod unified_font;
 
+mod hidpi;
+
 mod render;
 
 mod tables;
