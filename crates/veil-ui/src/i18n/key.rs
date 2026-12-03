@@ -591,6 +591,7 @@ keys! {
     SettingsMarginFull => "settings.margin_full";
     SettingsMarginCustom => "settings.margin_custom";
     SettingsDocMarginPx => "settings.doc_margin_px";
+    SettingsDocMaxWidth => "settings.doc_max_width";
     SettingsFontSystem => "settings.font_system";
     SettingsFontSans => "settings.font_sans";
     SettingsFontSerif => "settings.font_serif";

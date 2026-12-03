@@ -205,6 +205,8 @@ const DEFAULT_DOC_MARGIN_PX: f32 = crate::tokens::doc::MARGIN;
 /// 自定义版心边距允许范围（逻辑像素）。
 pub(crate) const DOC_MARGIN_PX_MIN: f32 = 4.0;
 pub(crate) const DOC_MARGIN_PX_MAX: f32 = 200.0;
+pub(crate) const DOC_MAX_WIDTH_MIN: u32 = 640;
+pub(crate) const DOC_MAX_WIDTH_MAX: u32 = 1280;
 
 /// 自定义版心边距夹取：4..=200 逻辑像素。
 pub(crate) fn clamp_doc_margin_px(v: f32) -> f32 {
@@ -284,6 +286,8 @@ pub struct Config {
     pub doc_margin: DocMargin,
     /// 自定义版心边距（逻辑像素，仅 `doc_margin = custom` 生效，夹取 4..=200）。
     pub doc_margin_px: f32,
+    /// 屏幕正文最大宽度（逻辑像素，640..=1280；全宽档忽略）。
+    pub doc_max_width: u32,
     /// 普通远程图片自动加载（默认关）；true = 用户显式允许，false = 全局阻止，只显示 alt 文本。
     pub allow_remote_images: bool,
     /// 源码模式「纯文本行视图」（默认开）：开启后空行成为可寻址行。
@@ -311,6 +315,7 @@ impl Default for Config {
             doc_line_height: DEFAULT_DOC_LINE_HEIGHT,
             doc_margin: DocMargin::Standard,
             doc_margin_px: DEFAULT_DOC_MARGIN_PX,
+            doc_max_width: DOC_MAX_WIDTH_MIN,
             allow_remote_images: false,
             source_plain_lines: true,
             tab_width: DEFAULT_TAB_WIDTH,
@@ -327,7 +332,7 @@ impl Config {
             "{}\nmode = \"{}\"\nui_language = \"{}\"\n\
              export_margin_mm = {}\nexport_page_numbers = {}\nexport_toc = {}\n\
              doc_font_family = \"{}\"\ndoc_font_size = {}\ndoc_line_height = {}\n\
-             doc_margin = \"{}\"\ndoc_margin_px = {}\n\
+             doc_margin = \"{}\"\ndoc_margin_px = {}\ndoc_max_width = {}\n\
              allow_remote_images = {}\nsource_plain_lines = {}\ntab_width = {}\noutline_open = {}\n",
             t(Key::ConfigHeader),
             self.mode.as_str(),
@@ -340,6 +345,7 @@ impl Config {
             self.doc_line_height,
             self.doc_margin.as_str(),
             self.doc_margin_px,
+            self.doc_max_width,
             self.allow_remote_images,
             self.source_plain_lines,
             self.tab_width,
@@ -440,6 +446,11 @@ fn edit_existing_toml(text: &str, cfg: &Config) -> Option<String> {
         &mut doc,
         "doc_margin_px",
         toml_edit::value(f64::from(cfg.doc_margin_px)),
+    );
+    set_item(
+        &mut doc,
+        "doc_max_width",
+        toml_edit::value(i64::from(cfg.doc_max_width)),
     );
     set_item(
         &mut doc,
@@ -738,6 +749,7 @@ mod tests {
             doc_line_height: 27.0,
             doc_margin: DocMargin::Custom,
             doc_margin_px: 28.5,
+            doc_max_width: 960,
             allow_remote_images: true,
             source_plain_lines: true,
             tab_width: 2,

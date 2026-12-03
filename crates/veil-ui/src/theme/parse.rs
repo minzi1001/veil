@@ -7,7 +7,8 @@ use crate::error::{TextTarget, UiError};
 use super::config::{
     clamp_doc_margin_px, clamp_font_size, clamp_line_height, Config, DocFontFamily, DocMargin,
     ThemeMode, UiLanguage, WindowGeom, DEFAULT_DOC_FONT_SIZE, DEFAULT_DOC_LINE_HEIGHT,
-    DOC_FONT_FACE_MAX_LEN, DOC_FONT_FAMILY_MAX_LEN, EXPORT_MARGIN_MM_MAX, EXPORT_MARGIN_MM_MIN,
+    DOC_FONT_FACE_MAX_LEN, DOC_FONT_FAMILY_MAX_LEN, DOC_MAX_WIDTH_MAX, DOC_MAX_WIDTH_MIN,
+    EXPORT_MARGIN_MM_MAX, EXPORT_MARGIN_MM_MIN,
 };
 
 /// 解析结果：`ignored` 为无法识别的条目数（调用方提示后忽略）。
@@ -19,7 +20,7 @@ pub struct ConfigParse {
 
 /// 极简配置解析：识别顶层 `mode`/`export_*`、正文排版键
 /// `doc_font_family`/`doc_font_face`/`doc_font_size`/`doc_line_height`/
-/// `doc_margin`/`doc_margin_px`/`allow_remote_images`/`source_plain_lines`
+/// `doc_margin`/`doc_margin_px`/`doc_max_width`/`allow_remote_images`/`source_plain_lines`
 /// 与大纲开关 `outline_open`、成组的窗口键 `window_width`/`window_height`/`window_x`/`window_y`，其余条目计数忽略。
 /// 排版数值越界按夹取处理（不计数），类型/字面量非法才计入 ignored；
 /// 字号先夹 10..=32，行高再按「字号..=字号×3」夹取（与键出现顺序无关）。
@@ -119,6 +120,13 @@ pub fn parse_config(text: &str) -> ConfigParse {
                     _ => out.ignored += 1,
                 }
             }
+            "doc_max_width" => match value.as_integer() {
+                Some(v) => {
+                    out.config.doc_max_width =
+                        v.clamp(i64::from(DOC_MAX_WIDTH_MIN), i64::from(DOC_MAX_WIDTH_MAX)) as u32
+                }
+                None => out.ignored += 1,
+            },
             // 已移除的旧键（平滑滚动开关）：滚动固定为瞬时，静默忽略且不提示未知键。
             "smooth_scroll" => {}
             "allow_remote_images" => match value.as_bool() {

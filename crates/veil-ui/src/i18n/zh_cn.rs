@@ -579,6 +579,7 @@ zh_entries! {
     SettingsMarginFull => "全宽";
     SettingsMarginCustom => "自定义";
     SettingsDocMarginPx => "自定义版心边距（4–200，仅自定义生效）";
+    SettingsDocMaxWidth => "正文最大宽度（640–1280，全宽除外）";
     SettingsFontSystem => "系统默认";
     SettingsFontSans => "无衬线";
     SettingsFontSerif => "衬线";

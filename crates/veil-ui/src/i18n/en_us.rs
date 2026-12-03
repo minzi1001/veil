@@ -1080,6 +1080,7 @@ fn main() {
         "Body Line Height (font size–3×)",
     ),
     (Key::SettingsDocFontFamily, "Document Font (incl. code)"),
+    (Key::SettingsDocMaxWidth, "Max Text Width (640–1280, except Full)"),
     (Key::SettingsDocMargin, "Body Column"),
     (Key::SettingsMarginCompact, "Compact"),
     (Key::SettingsMarginStandard, "Standard"),

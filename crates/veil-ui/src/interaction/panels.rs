@@ -146,8 +146,11 @@ impl App {
             self.config.doc_font_face.as_deref(),
         );
         // 3) 版心边距：屏幕档位同步到排版引擎；进入 BaseKey 后重排。
-        self.engine
-            .set_doc_margin(self.config.doc_margin, self.config.doc_margin_px);
+        self.engine.set_doc_margin(
+            self.config.doc_margin,
+            self.config.doc_margin_px,
+            self.config.doc_max_width,
+        );
         // 4) 文档字体族/字号/行高/制表符 + 主题配色：统一由主题刷新入口
         //    递增代次、重排可见块并重算几何（base_key 同时含 typography/theme）。
         self.refresh_theme_visuals();

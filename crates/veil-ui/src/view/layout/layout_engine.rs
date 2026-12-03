@@ -113,9 +113,15 @@ impl LayoutEngine {
     ///
     /// 版心参数进入 `BaseKey` 与 `App::content_width`，设置变更后随主题/会话
     /// 代次一起触发重排（缓存键失配，见 view::cache）。
-    pub fn set_doc_margin(&mut self, mode: DocMargin, custom_px: f32) {
+    pub fn set_doc_margin(&mut self, mode: DocMargin, custom_px: f32, max_width: u32) {
         self.doc_margin_px = crate::geometry::content_margin(mode, custom_px);
-        self.doc_readable_cols = crate::geometry::readable_cols(mode);
+        self.doc_readable_cols = mode.readable_cap().then_some(
+            max_width.clamp(
+                crate::theme::DOC_MAX_WIDTH_MIN,
+                crate::theme::DOC_MAX_WIDTH_MAX,
+            ) as f32
+                / BASE_FONT_SIZE,
+        );
     }
 
     /// 屏幕版心边距（逻辑像素，未乘 scale）。

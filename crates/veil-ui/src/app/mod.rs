@@ -436,8 +436,11 @@ impl App {
             app.config.doc_font_family,
             app.config.doc_font_face.as_deref(),
         );
-        app.engine
-            .set_doc_margin(app.config.doc_margin, app.config.doc_margin_px);
+        app.engine.set_doc_margin(
+            app.config.doc_margin,
+            app.config.doc_margin_px,
+            app.config.doc_max_width,
+        );
         app.doc.export_style.font_family = app.engine.doc_face();
         app.ui_state.outline.open = app.config.outline_open;
         app.refresh_index();

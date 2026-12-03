@@ -345,6 +345,17 @@ impl SettingsForm {
                 read_only: false,
             },
             SettingsField {
+                label: Key::SettingsDocMaxWidth,
+                kind: FieldKind::Number(NumberRange {
+                    min: crate::theme::DOC_MAX_WIDTH_MIN as f32,
+                    max: crate::theme::DOC_MAX_WIDTH_MAX as f32,
+                    step: 10.0,
+                    integers_only: true,
+                }),
+                value: FieldValue::Number(cfg.doc_max_width as f32),
+                read_only: false,
+            },
+            SettingsField {
                 label: Key::SettingsAllowRemoteImages,
                 kind: FieldKind::Toggle,
                 value: FieldValue::Toggle(cfg.allow_remote_images),
@@ -705,6 +716,14 @@ impl SettingsForm {
                 Key::SettingsDocMarginPx => {
                     if let FieldValue::Number(v) = f.value {
                         out.doc_margin_px = crate::theme::clamp_doc_margin_px(v);
+                    }
+                }
+                Key::SettingsDocMaxWidth => {
+                    if let FieldValue::Number(v) = f.value {
+                        out.doc_max_width = (v.round() as u32).clamp(
+                            crate::theme::DOC_MAX_WIDTH_MIN,
+                            crate::theme::DOC_MAX_WIDTH_MAX,
+                        );
                     }
                 }
                 Key::SettingsDocFontSize => {

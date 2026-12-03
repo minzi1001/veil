@@ -37,7 +37,7 @@ pub use config::{
 // 路径推导纯函数形态的消费方主要是测试（取证隔离），非测试构建下豁免重导出告警。
 pub(crate) use config::{
     clamp_doc_margin_px, DEFAULT_IMAGE_CACHE_LIMIT_MB, DOC_FONT_FACE_MAX_LEN, DOC_MARGIN_PX_MAX,
-    DOC_MARGIN_PX_MIN,
+    DOC_MARGIN_PX_MIN, DOC_MAX_WIDTH_MAX, DOC_MAX_WIDTH_MIN,
 };
 #[allow(unused_imports)]
 pub use config::{config_path_of, config_path_with, data_dir_of, data_dir_with};

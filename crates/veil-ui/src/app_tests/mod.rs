@@ -2868,6 +2868,8 @@ mod hidpi;
 
 mod outline_clip;
 
+mod text_width;
+
 mod render;
 
 mod tables;
