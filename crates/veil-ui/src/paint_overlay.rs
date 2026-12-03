@@ -231,6 +231,15 @@ impl App {
             theme.chrome_border,
         );
         let fade = self.ui_state.outline.fade.view(self.ui_state.outline.hover);
+        // 部分可见行仍需绘制，但文字与高亮不得越过条目区或覆盖面板边框。
+        let rows_top = outline::rows_top(panel, scale).ceil() as i32;
+        let rows_bottom = (panel.y + panel.h).floor() as i32 - 1;
+        frame.set_clip(
+            x + 1,
+            rows_top,
+            w.saturating_sub(2),
+            (rows_bottom - rows_top).max(0) as u32,
+        );
         for row in outline::visible_rows(panel, count, self.ui_state.outline.scroll, scale) {
             let is_current = current == Some(row.index);
             // 当前条目与悬停同底色：只画一次，避免重复叠加变暗。
@@ -334,6 +343,7 @@ impl App {
                 );
             }
         }
+        frame.clear_clip();
         // 标题区（覆盖滚动到标题区内的行）：顶角与卡片同曲率、底边平直，
         // 内缩 1px 避开卡片圆角边框；分隔线与条目文字起止对齐（不顶到卡片边）
         let head_h = (outline::HEAD_H * scale).ceil() as u32;

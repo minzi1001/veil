@@ -2866,6 +2866,8 @@ mod unified_font;
 
 mod hidpi;
 
+mod outline_clip;
+
 mod render;
 
 mod tables;
