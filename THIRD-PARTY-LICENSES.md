@@ -1,6 +1,6 @@
 # 第三方许可清单
 
-产品：Veil 3.1.3
+产品：Veil 3.1.4
 生成命令：`pwsh -NoProfile -File tools/third_party_notices.ps1`
 校验命令：`pwsh -NoProfile -File tools/third_party_notices.ps1 -Check`
 
@@ -200,7 +200,7 @@
 | pico-args | 0.5.0 | MIT | https://github.com/RazrFalcon/pico-args |
 | pin-project | 1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
 | pin-project-internal | 1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
-| pin-project-lite | 0.2.18 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
+| pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
 | pkg-config | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/pkg-config-rs |
 | plain | 0.2.3 | MIT/Apache-2.0 | https://github.com/randomites/plain |
 | plist | 1.10.4 | MIT | https://github.com/ebarnard/rust-plist/ |
@@ -261,7 +261,7 @@
 | serde | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
 | shlex | 2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex |
 | simd-adler32 | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
 | simd_cesu8 | 1.2.0 | Apache-2.0 OR MIT | https://github.com/seancroach/simd_cesu8 |
@@ -322,10 +322,10 @@
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
 | unicode-vo | 0.1.0 | MIT/Apache-2.0 | https://github.com/RazrFalcon/unicode-vo |
 | usvg | 0.50.0 | Apache-2.0 OR MIT | https://github.com/linebender/resvg |
-| veil | 3.1.3 | MIT (workspace) | - |
-| veil-core | 3.1.3 | MIT (workspace) | - |
-| veil-mermaid-offline | 3.1.3 | MIT (workspace) | - |
-| veil-ui | 3.1.3 | MIT (workspace) | - |
+| veil | 3.1.4 | MIT (workspace) | - |
+| veil-core | 3.1.4 | MIT (workspace) | - |
+| veil-mermaid-offline | 3.1.4 | MIT (workspace) | - |
+| veil-ui | 3.1.4 | MIT (workspace) | - |
 | version_check | 0.9.5 | MIT/Apache-2.0 | https://github.com/SergioBenitez/version_check |
 | wait-timeout | 0.2.1 | MIT/Apache-2.0 | https://github.com/alexcrichton/wait-timeout |
 | walkdir | 2.5.1 | Unlicense/MIT | https://github.com/BurntSushi/walkdir |
@@ -1733,7 +1733,7 @@ DEALINGS IN THE SOFTWARE.
 - `num-conv` 0.2.2 (`LICENSE-Apache`)
 - `pin-project` 1.2.0 (`LICENSE-APACHE`)
 - `pin-project-internal` 1.2.0 (`LICENSE-APACHE`)
-- `pin-project-lite` 0.2.18 (`LICENSE-APACHE`)
+- `pin-project-lite` 0.2.19 (`LICENSE-APACHE`)
 - `raw-window-handle` 0.6.2 (`LICENSE-APACHE.md`)
 - `simdutf8` 0.1.5 (`LICENSE-Apache`)
 - `time` 0.3.55 (`LICENSE-Apache`)
@@ -2926,7 +2926,7 @@ DEALINGS IN THE SOFTWARE.
 - `once_cell` 1.21.4 (`LICENSE-MIT`)
 - `pin-project` 1.2.0 (`LICENSE-MIT`)
 - `pin-project-internal` 1.2.0 (`LICENSE-MIT`)
-- `pin-project-lite` 0.2.18 (`LICENSE-MIT`)
+- `pin-project-lite` 0.2.19 (`LICENSE-MIT`)
 - `polling` 3.11.0 (`LICENSE-MIT`)
 - `proc-macro-crate` 3.5.0 (`LICENSE-MIT`)
 - `proc-macro2` 1.0.107 (`LICENSE-MIT`)
@@ -2939,7 +2939,7 @@ DEALINGS IN THE SOFTWARE.
 - `serde` 1.0.229 (`LICENSE-MIT`)
 - `serde_core` 1.0.229 (`LICENSE-MIT`)
 - `serde_derive` 1.0.229 (`LICENSE-MIT`)
-- `serde_json` 1.0.154 (`LICENSE-MIT`)
+- `serde_json` 1.0.157 (`LICENSE-MIT`)
 - `simd_cesu8` 1.2.0 (`LICENSE-MIT`)
 - `smol_str` 0.2.2 (`LICENSE-MIT`)
 - `smol_str` 0.3.7 (`LICENSE-MIT`)
@@ -3413,10 +3413,10 @@ SOFTWARE.
 ### 2cf6ff8b378634e65ac1e092f9c64aaa315a79b056dcbbc75a05a2c817c57fba
 
 适用包：
-- `veil` 3.1.3 (`LICENSE (workspace root)`)
-- `veil-core` 3.1.3 (`LICENSE (workspace root)`)
-- `veil-mermaid-offline` 3.1.3 (`LICENSE (workspace root)`)
-- `veil-ui` 3.1.3 (`LICENSE (workspace root)`)
+- `veil` 3.1.4 (`LICENSE (workspace root)`)
+- `veil-core` 3.1.4 (`LICENSE (workspace root)`)
+- `veil-mermaid-offline` 3.1.4 (`LICENSE (workspace root)`)
+- `veil-ui` 3.1.4 (`LICENSE (workspace root)`)
 
 ~~~text
 MIT License
@@ -5366,7 +5366,7 @@ SOFTWARE.
 - `serde` 1.0.229 (`LICENSE-APACHE`)
 - `serde_core` 1.0.229 (`LICENSE-APACHE`)
 - `serde_derive` 1.0.229 (`LICENSE-APACHE`)
-- `serde_json` 1.0.154 (`LICENSE-APACHE`)
+- `serde_json` 1.0.157 (`LICENSE-APACHE`)
 - `subsetter` 0.2.6 (`LICENSE-APACHE`)
 - `syn` 2.0.119 (`LICENSE-APACHE`)
 - `syn` 3.0.10 (`LICENSE-APACHE`)

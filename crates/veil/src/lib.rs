@@ -1029,6 +1029,60 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// D8-07 回归锁：只读目标必须给出可诊断错误、原文件字节不变，
+    /// 且不残留 `.veil-tmp`（Windows 的 rename 会因只读属性失败）。
+    #[cfg(windows)]
+    #[test]
+    // 该测试只在 Windows 编译：`false` 是清 FILE_ATTRIBUTE_READONLY，不涉及 Unix 的 world-writable 语义。
+    #[allow(clippy::permissions_set_readonly_false)]
+    fn read_only_target_save_fails_without_corrupting_original() {
+        let dir = temp_dir("fs-save-readonly");
+        let target = dir.join("locked.md");
+        std::fs::write(&target, b"original\n").unwrap();
+        let mut perms = std::fs::metadata(&target).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&target, perms).unwrap();
+
+        let mut store = Fs;
+        let err = store
+            .save(&target, b"replacement\n")
+            .expect_err("只读目标必须保存失败");
+        assert!(!err.to_string().is_empty(), "须返回可诊断错误");
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"original\n",
+            "保存失败不得改动原文件"
+        );
+        assert!(
+            !dir.join("locked.md.veil-tmp").exists(),
+            "失败后不得残留临时文件"
+        );
+
+        let mut perms = std::fs::metadata(&target).unwrap().permissions();
+        perms.set_readonly(false);
+        std::fs::set_permissions(&target, perms).ok();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// D6-05 回归锁：含中文、空格、`#`/`&` 与 emoji 的文件名可打开、可保存，
+    /// 且字节逐一致（不因路径编码丢字或改写行尾）。
+    #[test]
+    fn unicode_and_space_filename_roundtrips_bytes() {
+        let dir = temp_dir("unicode-path");
+        let target = dir.join("目录 空格 #1 & 表情😀.md");
+        let bytes = b"# \xe4\xb8\xad\xe6\x96\x87\r\n\r\n- a\r\n";
+        std::fs::write(&target, bytes).unwrap();
+
+        let (text, bom) = load_document(&target).expect("特殊文件名必须可打开");
+        assert!(!bom, "无 BOM 文件不得被识别为 BOM");
+        assert_eq!(text.as_bytes(), bytes, "打开不得改写字节");
+
+        let mut store = Fs;
+        store.save(&target, bytes).expect("特殊文件名必须可保存");
+        assert_eq!(std::fs::read(&target).unwrap(), bytes, "保存后字节不得变化");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn asset_store_writes_unique_pngs_next_to_doc() {
         let dir = temp_dir("save");

@@ -176,9 +176,9 @@ fn paint_field_control(
         theme.accent
     } else {
         [
-            theme.chrome_border[0],
-            theme.chrome_border[1],
-            theme.chrome_border[2],
+            theme.border_strong[0],
+            theme.border_strong[1],
+            theme.border_strong[2],
         ]
     };
     stroke_frame(frame, c, cr, border_color, palette::surface_popup(theme));
@@ -330,9 +330,9 @@ fn paint_picker(
         g.rect,
         cr,
         [
-            theme.chrome_border[0],
-            theme.chrome_border[1],
-            theme.chrome_border[2],
+            theme.border_strong[0],
+            theme.border_strong[1],
+            theme.border_strong[2],
         ],
         palette::surface_popup(theme),
     );
@@ -492,9 +492,9 @@ fn paint_buttons(
                 } else {
                     (
                         [
-                            theme.chrome_border[0],
-                            theme.chrome_border[1],
-                            theme.chrome_border[2],
+                            theme.border_strong[0],
+                            theme.border_strong[1],
+                            theme.border_strong[2],
                         ],
                         theme.text,
                     )
@@ -546,6 +546,7 @@ fn paint_clear_stub(frame: &mut Frame, theme: &crate::theme::Theme, r: &Rect) {
     let h = r.h.round() as u32;
     // 半透明占位：有位置但无描边/无文字，明确不是可点按钮
     // （之前实心灰块更像"禁用按钮"，反而暗示这里能点）。
+    // alpha 取契约 §5 的 20% 档（原裸值 48 就近归位，视觉差异不可见）。
     frame.fill_rounded_rect(
         x,
         y,
@@ -556,7 +557,7 @@ fn paint_clear_stub(frame: &mut Frame, theme: &crate::theme::Theme, r: &Rect) {
             theme.chrome_border[0],
             theme.chrome_border[1],
             theme.chrome_border[2],
-            48,
+            crate::tokens::alpha::AlphaStep::P20.byte(),
         ],
     );
 }
@@ -581,9 +582,9 @@ fn paint_buttonish(
         theme.accent
     } else {
         [
-            theme.chrome_border[0],
-            theme.chrome_border[1],
-            theme.chrome_border[2],
+            theme.border_strong[0],
+            theme.border_strong[1],
+            theme.border_strong[2],
         ]
     };
     stroke_frame(frame, *r, cr, border, bg);

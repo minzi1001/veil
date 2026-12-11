@@ -5,8 +5,9 @@ use std::path::Path;
 
 use super::{
     action_checked, action_enabled, disabled_reason, menu_bar_rects, menu_rows, pick_status_tier,
-    popup_layout, scroll_thumb, status_parts, status_stats, status_words, theme_action_matches,
-    Chrome, MenuFlags, StatusTier, Viewport, MENUS, MENU_H, SCROLL_W, STATUS_H,
+    popup_layout_bounded, scroll_thumb, status_parts, status_stats, status_words,
+    theme_action_matches, Chrome, MenuFlags, StatusTier, Viewport, MENUS, MENU_H, SCROLL_W,
+    STATUS_H,
 };
 use crate::document::ExternalState;
 use crate::i18n::{t, Key};
@@ -594,8 +595,9 @@ impl Chrome {
             }
         }
 
-        // 滚动条：胶囊滑块；悬停/拖动时 alpha 由 170 → 255 加亮（深浅主题都可见），
-        // 尺寸不变避免抖动。最小高度由 scroll_thumb 的 THUMB_MIN_H 保证。
+        // 滚动条：胶囊滑块。闲置 70% 档保持安静；悬停/拖动 border_strong 不透明，
+        // 对轨道 ≥3:1。几何全程不变，避免尺寸抖动。最小高度由 scroll_thumb 的
+        // THUMB_MIN_H 保证。
         if let Some((ty, th)) = scroll_thumb(vp, doc_h, scroll, scale) {
             let x = win_w - SCROLL_W * scale;
             frame.fill_rect(
@@ -607,21 +609,35 @@ impl Chrome {
             );
             let tw = ((SCROLL_W - space::XS) * scale).max(1.0);
             let active = self.scroll_hover || self.scroll_drag.is_some();
-            let alpha = if active { 255 } else { 170 };
+            let fill = if active {
+                [
+                    theme.border_strong[0],
+                    theme.border_strong[1],
+                    theme.border_strong[2],
+                    crate::tokens::alpha::OPAQUE,
+                ]
+            } else {
+                [
+                    theme.thumb[0],
+                    theme.thumb[1],
+                    theme.thumb[2],
+                    crate::tokens::alpha::MARK,
+                ]
+            };
             frame.fill_rounded_rect(
                 (x + 2.0 * scale).round() as i32,
                 ty.round() as i32,
                 tw.ceil() as u32,
                 th.max(1.0) as u32,
                 tw / 2.0,
-                [theme.thumb[0], theme.thumb[1], theme.thumb[2], alpha],
+                fill,
             );
         }
 
         // 弹出菜单（最后画：压过菜单栏下缘与内容）
         if let Some(open) = self.open {
             let rows = menu_rows(open, recent);
-            let p = popup_layout(open, scale, recent, win_w);
+            let p = popup_layout_bounded(open, scale, recent, win_w, win_h, self.popup_scroll);
             frame.fill_surface_card(
                 p.x.round() as i32,
                 p.y.round() as i32,
@@ -632,9 +648,19 @@ impl Chrome {
                 palette::surface_popup(theme),
                 theme.chrome_border,
             );
+            // 滚动时项矩形可能落到卡片外：所有菜单墨迹裁在卡片内。
+            frame.set_clip(
+                p.x.floor() as i32,
+                p.y.floor() as i32,
+                p.w.ceil() as u32,
+                p.h.ceil() as u32,
+            );
             let pad = crate::theme::surface::padding(scale);
             let popup_fade = self.popup_fade.view(self.hover_item.map(|(_, i)| i));
             for (i, ix, iy, iw, ih) in &p.items {
+                if *iy + *ih <= p.y || *iy >= p.y + p.h {
+                    continue; // 滚出卡片
+                }
                 let Some((label, shortcut, action)) = rows.get(*i) else {
                     continue;
                 };
@@ -718,6 +744,30 @@ impl Chrome {
                     );
                 }
             }
+            // 内容高于卡片：右侧画细滚动条，提示还有项可滚。
+            if p.max_scroll > 0.5 && p.h > 2.0 * space::S * scale {
+                let track_h = p.h - 8.0 * scale;
+                let thumb_h = (track_h * (p.h / p.content_h.max(1.0)))
+                    .max(16.0 * scale)
+                    .min(track_h);
+                let thumb_y = p.y
+                    + 4.0 * scale
+                    + (track_h - thumb_h) * (p.scroll / p.max_scroll).clamp(0.0, 1.0);
+                frame.fill_rounded_rect(
+                    (p.x + p.w - 4.0 * scale).round() as i32,
+                    thumb_y.round() as i32,
+                    (3.0 * scale).ceil() as u32,
+                    thumb_h.max(1.0) as u32,
+                    1.5 * scale,
+                    [
+                        theme.thumb[0],
+                        theme.thumb[1],
+                        theme.thumb[2],
+                        crate::tokens::alpha::MARK,
+                    ],
+                );
+            }
+            frame.clear_clip();
         }
     }
 }
